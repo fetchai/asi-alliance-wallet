@@ -46,7 +46,6 @@ export const SettingScreen: FunctionComponent = observer(() => {
   const smartNavigation = useSmartNavigation();
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
 
-  // Keyring projection: the selected wallet type replaces `keyRingType`.
   const showPrivateData = canShowPrivateData(
     keyRingStore.selectedKeyInfo?.type ?? ""
   );

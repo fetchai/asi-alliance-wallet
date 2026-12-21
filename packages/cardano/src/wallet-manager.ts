@@ -14,7 +14,7 @@ import {
 } from "./adapters/env-adapter";
 import type { CardanoNetwork } from "./utils/network";
 import { getBlockfrostChainNameFromNetwork } from "./utils/blockfrost-network-mapper";
-import { Cardano } from "@cardano-sdk/core";
+import { Cardano, type Serialization } from "@cardano-sdk/core";
 import {
   createRuntimeInstanceId,
   markCardanoRuntimeDisposed,
@@ -711,7 +711,10 @@ export class CardanoWalletManager {
   }
 
   /** Parse and verify the actual SDK result before it receives any submit authority. */
-  async validateSendSignedTransaction(cbor: string, expectedBodyCbor: string) {
+  async validateSendSignedTransaction(
+    cbor: string,
+    expectedBodyCbor: string
+  ): Promise<{ txId: Cardano.TransactionId; cbor: Serialization.TxCBOR }> {
     const { Serialization } = await import("@cardano-sdk/core");
     const crypto = await import("@cardano-sdk/crypto");
     const parsed = Serialization.Transaction.fromCbor(

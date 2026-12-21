@@ -460,6 +460,9 @@ function makeSendConfigs(
 
 describe("mobile send -> sign/approval wiring at the seam", () => {
   beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: ["setImmediate", "nextTick", "queueMicrotask"],
+    });
     // Fresh persisted state per test (the mobile AsyncKVStore persists the
     // per-address tx nonce; tests must not inherit it).
     (
@@ -469,8 +472,14 @@ describe("mobile send -> sign/approval wiring at the seam", () => {
     ).__clear();
   });
 
-  afterEach(() => {
-    jest.restoreAllMocks();
+  afterEach(async () => {
+    try {
+      // Settle the websocket probe and first RPC poll while fetch is stubbed.
+      await jest.advanceTimersByTimeAsync(7500);
+    } finally {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    }
   });
 
   it("recipient, amount, currency, chainId and the owner address all reach the produced sign payload", async () => {

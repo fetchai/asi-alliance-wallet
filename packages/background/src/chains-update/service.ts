@@ -63,14 +63,14 @@ export class ChainsUpdateService {
     }
 
     this.chainsService.addChainSuggestedHandler((chainInfo) => {
-      this.updateChainInfo(chainInfo.chainId).catch((e) => {
-        console.log(e);
+      this.updateChainInfo(chainInfo.chainId).catch(() => {
+        // unreachable / flaky endpoints during chain update
       });
     });
 
     this.chainsService.addChainRemovedHandler((chainInfo) => {
-      this.updateChainInfo(chainInfo.chainId).catch((e) => {
-        console.log(e);
+      this.updateChainInfo(chainInfo.chainId).catch(() => {
+        // unreachable / flaky endpoints during chain update
       });
     });
 
@@ -135,8 +135,8 @@ export class ChainsUpdateService {
         for (const chainInfo of chainInfos) {
           if (!this.resolveUpdatableChainId(chainInfo.chainId)) continue;
           // No need to wait
-          this.updateChainInfo(chainInfo.chainId).catch((e) => {
-            console.log(e);
+          this.updateChainInfo(chainInfo.chainId).catch(() => {
+            // unreachable / flaky endpoints during chain update
           });
         }
       }
@@ -162,8 +162,8 @@ export class ChainsUpdateService {
         const chainId = this.resolveUpdatableChainId(chainIdentifier, true);
         if (!chainId) continue;
         // No need to wait
-        this.updateChainInfo(chainId).catch((e) => {
-          console.log(e);
+        this.updateChainInfo(chainId).catch(() => {
+          // unreachable / flaky endpoints during chain update
         });
       }
     }
@@ -281,8 +281,7 @@ export class ChainsUpdateService {
     if (!chainInfo.updateFromRepoDisabled) {
       try {
         updated1 = await this.chainsService.tryUpdateChainInfoFromRepo(chainId);
-      } catch (e) {
-        console.log(e);
+      } catch {
         // Ignore error to proceed to tryUpdateChainInfoFromRpcOrRest if it fails.
       }
     }
@@ -293,8 +292,7 @@ export class ChainsUpdateService {
     if (!currentChainId) return updated1;
     const updated2 = await this.chainsService
       .tryUpdateChainInfoFromRpcOrRest(currentChainId)
-      .catch((e) => {
-        console.log(e);
+      .catch(() => {
         return false;
       });
 

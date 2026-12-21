@@ -72,7 +72,7 @@ export const SettingAddTokenScreen: FunctionComponent = observer(() => {
           style.flatten(["body2", "font-normal", "color-white"]) as ViewStyle
         }
         disabled={!queryTokenInfo.tokenInfo || queryTokenInfo.error != null}
-        loading={loading}
+        loading={!queryTokenInfo.tokenInfo && loading}
         onPress={async () => {
           setIsLoading(true);
           try {

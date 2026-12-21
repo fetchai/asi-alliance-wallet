@@ -12,17 +12,7 @@ import { SimpleAppleIcon } from "../icon/simple-apple";
 import { SimpleGoogleIcon } from "../icon/simple-google";
 import { YourWalletsAddressRows } from "./your-wallets-address-sync";
 
-// Keyring projection (precedent in
-// components/new/wallet-card/change-wallet.tsx): creation meta
-// (name / nameByChain / social flags) lives on
-// `keyInfo.insensitive["keyRingMeta"]`.
-const getKeyRingMeta = (keyInfo: KeyInfo): Record<string, string> => {
-  const meta = keyInfo.insensitive?.["keyRingMeta"];
-  if (meta && typeof meta === "object") {
-    return meta as Record<string, string>;
-  }
-  return {};
-};
+import { getKeyRingNameByChain } from "utils/format/format";
 
 const getOptionIcon = (keyInfo: KeyInfo, style: any) => {
   const socialIconStyle = {
@@ -72,16 +62,24 @@ const getOptionIcon = (keyInfo: KeyInfo, style: any) => {
     );
   }
 
-  if (keyInfo.type === "privateKey") {
-    const meta = getKeyRingMeta(keyInfo);
-    if (meta["email"] && meta["socialType"] === "apple") {
+  if (keyInfo.type === "privateKey" || keyInfo.type === "private-key") {
+    const meta = keyInfo.insensitive?.["keyRingMeta"] as
+      | {
+          email?: string;
+          socialType?: string;
+          web3Auth?: { type?: string; email?: string };
+        }
+      | undefined;
+    const email = meta?.email || meta?.web3Auth?.email;
+    const socialType = meta?.socialType || meta?.web3Auth?.type;
+    if (email && socialType === "apple") {
       return (
         <View style={socialIconStyle}>
           <SimpleAppleIcon />
         </View>
       );
     }
-    if (meta["email"] && meta["socialType"] === "google") {
+    if (email && socialType === "google") {
       return (
         <View style={socialIconStyle}>
           <SimpleGoogleIcon />
@@ -121,10 +119,7 @@ export const YourWalletsTab: FunctionComponent<{
     return (
       <View>
         {otherWallets.map((keyInfo) => {
-          const meta = getKeyRingMeta(keyInfo);
-          const nameByChain = meta["nameByChain"]
-            ? JSON.parse(meta["nameByChain"])
-            : {};
+          const nameByChain = getKeyRingNameByChain(keyInfo);
           const accountName =
             nameByChain?.[chainId] || keyInfo.name || "Fetch Account";
           // Identity binding: the address shown here is the one produced for
@@ -149,6 +144,7 @@ export const YourWalletsTab: FunctionComponent<{
                     close();
                   }
                 }}
+                enabled={!!address}
                 activeOpacity={0.5}
                 style={
                   style.flatten(["padding-12", "border-radius-12"]) as ViewStyle
@@ -180,7 +176,11 @@ export const YourWalletsTab: FunctionComponent<{
                       ]) as ViewStyle
                     }
                   >
-                    {Bech32Address.shortenAddress(address, 32)}
+                    {Bech32Address.shortenAddress(
+                      address,
+                      32,
+                      chainId.startsWith("eip155:")
+                    )}
                   </Text>
                 ) : (
                   <Text

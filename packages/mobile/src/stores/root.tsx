@@ -20,14 +20,14 @@ import {
   TokenGraphStore,
 } from "@keplr-wallet/stores";
 import {
-  ChainSuggestStore,
-  InteractionStore,
   KeyRingStore,
-  LedgerInitStore,
-  PermissionManagerStore,
-  PermissionStore,
+  InteractionStore,
   SignInteractionStore,
   TokensStore,
+  LedgerInitStore,
+  PermissionStore,
+  PermissionManagerStore,
+  ChainSuggestStore,
 } from "@keplr-wallet/stores-core";
 import { IBCCurrencyRegistrarInner } from "@keplr-wallet/stores-ibc";
 import { AsyncKVStore } from "../common";
@@ -35,6 +35,7 @@ import { APP_PORT } from "@keplr-wallet/router";
 import { RNEnv, RNRouterUI, RNMessageRequesterInternal } from "../router";
 import { ChainStore } from "./chain";
 import EventEmitter from "eventemitter3";
+import { reaction } from "mobx";
 import { Keplr } from "@keplr-wallet/provider";
 import { KeychainStore } from "./keychain";
 import { WalletConnectStore } from "./wallet-connect";
@@ -53,8 +54,9 @@ export class RootStore {
   public readonly chainStore: ChainStore;
   public readonly keyRingStore: KeyRingStore;
 
-  protected readonly interactionStore: InteractionStore;
+  public readonly interactionStore: InteractionStore;
   public readonly permissionStore: PermissionStore;
+  public readonly generalPermissionStore: PermissionManagerStore;
   public readonly ledgerInitStore: LedgerInitStore;
   public readonly signInteractionStore: SignInteractionStore;
   public readonly chainSuggestStore: ChainSuggestStore;
@@ -115,8 +117,6 @@ export class RootStore {
     const router = new RNRouterUI(RNEnv.produceEnv);
 
     const eventEmitter = new EventEmitter();
-    const getKeplr = async () =>
-      new Keplr("0.12.12", "core", new RNMessageRequesterInternal());
     this.proposalStore = new ProposalStore();
 
     // Order is important.
@@ -124,9 +124,12 @@ export class RootStore {
       router,
       new RNMessageRequesterInternal()
     );
+    this.generalPermissionStore = new PermissionManagerStore(
+      new RNMessageRequesterInternal()
+    );
     this.permissionStore = new PermissionStore(
       this.interactionStore,
-      new PermissionManagerStore(new RNMessageRequesterInternal()),
+      this.generalPermissionStore,
       new RNMessageRequesterInternal()
     );
     this.ledgerInitStore = new LedgerInitStore(
@@ -142,13 +145,6 @@ export class RootStore {
     ObservableQuery.experimentalDeferInitialQueryController =
       new DeferInitialQueryController();
 
-    this.chainStore = new ChainStore(
-      new AsyncKVStore("store_chain_config"),
-      EmbedChainInfos,
-      new RNMessageRequesterInternal(),
-      ObservableQuery.experimentalDeferInitialQueryController
-    );
-
     this.keyRingStore = new KeyRingStore(
       {
         dispatchEvent: (type: string) => {
@@ -156,6 +152,14 @@ export class RootStore {
         },
       },
       new RNMessageRequesterInternal()
+    );
+
+    this.chainStore = new ChainStore(
+      new AsyncKVStore("store_chain_config"),
+      EmbedChainInfos,
+      new RNMessageRequesterInternal(),
+      ObservableQuery.experimentalDeferInitialQueryController,
+      () => this.keyRingStore.selectedKeyInfo?.id
     );
 
     this.queriesStore = new QueriesStore(
@@ -167,10 +171,16 @@ export class RootStore {
       // https://github.com/chainapsis/keplr-wallet/issues/318
       new AsyncKVStore("store_queries_fix3"),
       this.chainStore,
-      {},
+      {
+        responseDebounceMs: 75,
+      },
       CosmosQueries.use(),
       CosmwasmQueries.use(),
-      SecretQueries.use({ apiGetter: getKeplr }),
+      SecretQueries.use({
+        apiGetter: async () => {
+          return new Keplr("0.13.11", "core", new RNMessageRequesterInternal());
+        },
+      }),
       KeplrETCQueries.use({
         ethereumURL: EthereumEndpoint,
         skipTokenInfoBaseURL: "",
@@ -204,12 +214,20 @@ export class RootStore {
       this.activityStore,
       this.tokenGraphStore,
       this.accountBaseStore,
-      getKeplr,
+      async () => {
+        return new Keplr("0.13.11", "core", new RNMessageRequesterInternal());
+      },
       () => {
         return {
           suggestChain: false,
           autoInit: true,
-          getKeplr,
+          getKeplr: async () => {
+            return new Keplr(
+              "0.13.11",
+              "core",
+              new RNMessageRequesterInternal()
+            );
+          },
         };
       },
       CosmosAccount.use({
@@ -631,6 +649,26 @@ export class RootStore {
       "usd"
     );
 
+    // CoinGeckoPriceStore keeps the selected currency in memory only, so
+    // persist it here and restore it on launch.
+    const uiSettingsStore = new AsyncKVStore("store_ui_settings");
+    uiSettingsStore
+      .get<string>("default_vs_currency")
+      .then((saved) => {
+        if (saved && this.priceStore.supportedVsCurrencies[saved]) {
+          this.priceStore.setDefaultVsCurrency(saved);
+        }
+      })
+      .catch((e) => console.log("Failed to restore currency", e));
+    this.stopCurrencySync = reaction(
+      () => this.priceStore.defaultVsCurrency,
+      (vsCurrency) => {
+        uiSettingsStore
+          .set("default_vs_currency", vsCurrency)
+          .catch((e) => console.log("Failed to save currency", e));
+      }
+    );
+
     this.tokensStore = new TokensStore(
       {
         addEventListener: (type: string, fn: () => void) => {
@@ -687,7 +725,8 @@ export class RootStore {
       },
       this.chainStore,
       this.keyRingStore,
-      this.permissionStore
+      this.permissionStore,
+      this.generalPermissionStore
     );
 
     this.analyticsStore = new AnalyticsStore(
@@ -730,7 +769,10 @@ export class RootStore {
     );
   }
 
+  private readonly stopCurrencySync: () => void;
+
   dispose(): void {
+    this.stopCurrencySync();
     this.chainStore.dispose();
   }
 }

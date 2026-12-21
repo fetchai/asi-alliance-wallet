@@ -26,7 +26,7 @@ export const TokenSymbolUsingChainInfo: FunctionComponent<{
   const style = useStyle();
 
   const currencyImageUrl =
-    chainInfo.chainSymbolImageUrl ?? currency.coinImageUrl;
+    chainInfo?.chainSymbolImageUrl ?? currency.coinImageUrl;
 
   return (
     <View

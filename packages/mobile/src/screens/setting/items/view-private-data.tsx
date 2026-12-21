@@ -7,25 +7,23 @@ import { getPrivateDataTitle } from "screens/setting/screens/view-private-data";
 import { useStyle } from "styles/index";
 import { ViewStyle } from "react-native";
 import { KeyIconSmall } from "components/new/icon/key";
+import { observer } from "mobx-react-lite";
 
-export const SettingViewPrivateDataItem: FunctionComponent = () => {
+export const SettingViewPrivateDataItem: FunctionComponent = observer(() => {
   const { keyRingStore, analyticsStore } = useStore();
 
   const style = useStyle();
 
   const smartNavigation = useSmartNavigation();
 
-  // Keyring projection: the selected wallet is `selectedKeyInfo`,
-  // and its `type` replaces the removed `keyRingStore.keyRingType`.
-  const selectedKeyInfo = keyRingStore.selectedKeyInfo;
-  const keyRingType = selectedKeyInfo?.type ?? "";
-
   const [isOpenModal, setIsOpenModal] = useState(false);
+  const selectedKeyInfo = keyRingStore.selectedKeyInfo;
+  const selectedKeyType = selectedKeyInfo?.type ?? "";
 
   return (
     <React.Fragment>
       <SettingItem
-        label={getPrivateDataTitle(keyRingType)}
+        label={getPrivateDataTitle(selectedKeyType)}
         left={<KeyIconSmall color="#151a1a" />}
         onPress={() => {
           setIsOpenModal(true);
@@ -39,24 +37,21 @@ export const SettingViewPrivateDataItem: FunctionComponent = () => {
         isOpen={isOpenModal}
         close={() => setIsOpenModal(false)}
         title={`Enter your password to view your ${
-          keyRingType === "mnemonic" ? "mnemonic seed" : "private key"
+          selectedKeyType === "mnemonic" ? "mnemonic seed" : "private key"
         }`}
         onEnterPassword={async (password) => {
-          if (!selectedKeyInfo) {
-            return;
+          if (selectedKeyInfo) {
+            const privateData = await keyRingStore.showKeyRing(
+              selectedKeyInfo.id,
+              password
+            );
+            smartNavigation.navigateSmart("Setting.ViewPrivateData", {
+              privateData,
+              privateDataType: selectedKeyType,
+            });
           }
-
-          const privateData = await keyRingStore.showKeyRing(
-            selectedKeyInfo.id,
-            password
-          );
-
-          smartNavigation.navigateSmart("Setting.ViewPrivateData", {
-            privateData,
-            privateDataType: keyRingType,
-          });
         }}
       />
     </React.Fragment>
   );
-};
+});

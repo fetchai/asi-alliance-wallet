@@ -7,12 +7,12 @@ import {
 import { AsyncKVStore } from "../common";
 import scrypt from "react-native-scrypt";
 import { Buffer } from "buffer/";
+import { Platform } from "react-native";
 
 import TransportBLE from "@ledgerhq/react-native-hw-transport-ble";
-import { Platform } from "react-native";
-import { ChainIdHelper } from "@keplr-wallet/cosmos";
 
 import { BACKGROUND_PORT } from "@keplr-wallet/router";
+import { ChainIdHelper } from "@keplr-wallet/cosmos";
 
 import { CommunityChainInfoRepo, EmbedChainInfos } from "../config";
 import {
@@ -21,13 +21,15 @@ import {
 } from "utils/ledger";
 
 const router = new RNRouterBackground(RNEnv.produceEnv);
-const uiRequester = new RNMessageRequesterInternalToUI();
+
+const uiMessageRequester = new RNMessageRequesterInternalToUI();
 
 const { initFn } = init(
   router,
   (prefix: string) => new AsyncKVStore(prefix),
-  uiRequester,
-  uiRequester,
+  uiMessageRequester,
+  // Same UI requester: needed so interaction pings / pushes reach the app.
+  uiMessageRequester,
   EmbedChainInfos,
   [
     "https://app.osmosis.zone",
@@ -56,10 +58,14 @@ const { initFn } = init(
   "",
   {
     commonCrypto: {
-      scrypt: async (text, params) =>
-        Buffer.from(
+      scrypt: async (
+        text: string,
+        params: { dklen: number; salt: string; n: number; r: number; p: number }
+      ) => {
+        return Buffer.from(
           await scrypt(
             Buffer.from(text).toString("hex"),
+            // Salt is expected to be encoded as Hex
             params.salt,
             params.n,
             params.r,
@@ -68,22 +74,27 @@ const { initFn } = init(
             "hex"
           ),
           "hex"
-        ),
+        );
+      },
     },
     getDisabledChainIdentifiers: async () => {
-      const legacyConfig = await new AsyncKVStore("store_chain_config").get<{
-        disabledChains: string[];
-      }>("chain_info_in_ui_config");
-      const disabledChains = legacyConfig?.disabledChains;
-      if (Array.isArray(disabledChains)) {
-        return disabledChains;
-      }
-      return EmbedChainInfos.filter((chainInfo) => chainInfo.hideInUI).map(
-        (chainInfo) => ChainIdHelper.parse(chainInfo.chainId).identifier
+      const kvStore = new AsyncKVStore("store_chain_config");
+      const legacy = await kvStore.get<{ disabledChains: string[] }>(
+        "chain_info_in_ui_config"
       );
+      if (legacy && Array.isArray(legacy.disabledChains)) {
+        return legacy.disabledChains;
+      }
+      // Like the legacy chain store, "hideInUI" chains are disabled when the user never changed them.
+      return EmbedChainInfos.filter(
+        (chainInfo) => "hideInUI" in chainInfo && chainInfo.hideInUI
+      ).map((chainInfo) => ChainIdHelper.parse(chainInfo.chainId).identifier);
     },
   },
-  { platform: "mobile", mobileOS: Platform.OS },
+  {
+    platform: "mobile",
+    mobileOS: Platform.OS,
+  },
   true,
   "",
   undefined,
@@ -113,6 +124,21 @@ const { initFn } = init(
   }
 );
 
-void router.listen(BACKGROUND_PORT, initFn).catch((error) => {
-  console.error("Mobile background initialization failed", error);
+const initFnWithLogs = async () => {
+  const started = Date.now();
+  console.log("[background] init start");
+  try {
+    await initFn();
+    console.log(`[background] init done in ${Date.now() - started}ms`);
+  } catch (e) {
+    console.error(
+      `[background] init failed after ${Date.now() - started}ms`,
+      e
+    );
+    throw e;
+  }
+};
+
+router.listen(BACKGROUND_PORT, initFnWithLogs).catch((e) => {
+  console.error("BACKGROUND INIT FAILED", e);
 });

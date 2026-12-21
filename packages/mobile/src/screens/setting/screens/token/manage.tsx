@@ -123,6 +123,7 @@ export const ManageTokenItem: FunctionComponent<{
 
   const style = useStyle();
 
+  const smartNavigation = useSmartNavigation();
   const [showConfirmModal, setConfirmModal] = useState(false);
 
   // The IBC currency could have long denom (with the origin chain/channel information).
@@ -183,6 +184,12 @@ export const ManageTokenItem: FunctionComponent<{
               });
               if (confirm) {
                 await tokensStore.removeToken(chainId, token);
+                if (
+                  tokensStore.getTokens(chainId).length === 0 &&
+                  smartNavigation.canGoBack()
+                ) {
+                  smartNavigation.goBack();
+                }
               }
             }}
           />

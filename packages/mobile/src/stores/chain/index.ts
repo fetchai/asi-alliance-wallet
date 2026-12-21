@@ -18,6 +18,10 @@ import { ChainInfo } from "@keplr-wallet/types";
 import {
   ChainInfoWithCoreTypes,
   GetNetworkProjectionMsg,
+  GetEnabledChainIdentifiersMsg,
+  TryUpdateEnabledChainInfosMsg,
+  EnableChainsMsg,
+  DisableChainsMsg,
   NetworkProjection,
   NetworkAuthoritySnapshot,
   RemoveSuggestedChainInfoMsg,
@@ -84,13 +88,20 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
   protected readonly endpointsQueryRefreshLatches =
     new Set<EndpointsQueryRefreshLatch>();
   protected readonly initialization: Promise<void>;
+  @observable
+  showTestnet = false;
+
+  @observable.ref
+  private vaultVisibility?: { vaultId: string; enabled: Set<string> };
+  private visibilityRequest = 0;
   private initialVisibility: string[] | undefined;
 
   constructor(
     protected readonly kvStore: KVStore,
     embedChainInfos: ChainInfo[],
     protected readonly requester: MessageRequester,
-    protected readonly deferInitialQueryController: DeferInitialQueryController
+    protected readonly deferInitialQueryController: DeferInitialQueryController,
+    private readonly selectedVaultId: () => string | undefined = () => undefined
   ) {
     super(
       embedChainInfos.map((chainInfo) => {
@@ -191,152 +202,135 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
   }
 
   @computed
+  get cosmosChainInfosInUI() {
+    return this.chainInfosInUI.filter(
+      (chain) =>
+        !chain.hideInUI &&
+        !chain.beta &&
+        !chain.chainId.startsWith("eip155:") &&
+        (this.showTestnet || !chain.isTestnet)
+    );
+  }
+
+  @flow
+  *toggleShowTestnet(value: boolean) {
+    this.showTestnet = value;
+    yield this.kvStore.set("mobile_last_view_show_testnet", value);
+  }
+
+  // Before unlock the legacy visibility snapshot keeps cold boot independent
+  // of keyring interaction. Once unlocked, use the active vault's settings.
+  isEnabledChain(chainId: string): boolean {
+    const id = ChainIdHelper.parse(chainId).identifier;
+    const visibility = this.vaultVisibility;
+    if (visibility && visibility.vaultId === this.selectedVaultId()) {
+      return visibility.enabled.has(id);
+    }
+    return !this.chainInfoInUIConfig.disabledChains.includes(id);
+  }
+
+  @computed
   get chainInfosWithUIConfig() {
-    return this.chainInfos.map((chainInfo) => {
-      if (this.disabledChainInfosInUI.includes(chainInfo)) {
-        return {
-          chainInfo,
-          disabled: true,
-        };
-      } else {
-        return {
-          chainInfo,
-          disabled: false,
-        };
-      }
-    });
+    return this.chainInfos.map((chainInfo) => ({
+      chainInfo,
+      disabled: !this.isEnabledChain(chainInfo.chainId),
+    }));
   }
 
   @computed
   protected get enabledChainInfosInUI() {
-    return this.chainInfos.filter(
-      (chainInfo) =>
-        !this.chainInfoInUIConfig.disabledChains.includes(
-          ChainIdHelper.parse(chainInfo.chainId).identifier
-        )
+    return this.chainInfos.filter((chain) =>
+      this.isEnabledChain(chain.chainId)
     );
   }
 
   @computed
   get disabledChainInfosInUI() {
-    return this.chainInfos.filter((chainInfo) =>
-      this.chainInfoInUIConfig.disabledChains.includes(
-        ChainIdHelper.parse(chainInfo.chainId).identifier
-      )
+    return this.chainInfos.filter(
+      (chain) => !this.isEnabledChain(chain.chainId)
     );
+  }
+
+  async refreshVaultNetworks(vaultId: string): Promise<void> {
+    const request = ++this.visibilityRequest;
+    const enabled = await this.requester.sendMessage(
+      BACKGROUND_PORT,
+      new GetEnabledChainIdentifiersMsg(vaultId)
+    );
+    if (!this.applyVisibility(request, vaultId, enabled)) return;
+    if (
+      this.projectionReady &&
+      (this.current.hideInUI || !this.isEnabledChain(this.current.chainId))
+    ) {
+      const fallback = this.cosmosChainInfosInUI[0];
+      if (fallback)
+        await flowResult(this.selectChainAndPersist(fallback.chainId));
+    }
+  }
+
+  private applyVisibility(
+    request: number,
+    vaultId: string,
+    enabled: string[]
+  ): boolean {
+    if (
+      this.projectionController.disposed ||
+      request !== this.visibilityRequest ||
+      this.selectedVaultId() !== vaultId
+    )
+      return false;
+    runInAction(() => {
+      this.vaultVisibility = { vaultId, enabled: new Set(enabled) };
+    });
+    return true;
+  }
+
+  async tryUpdateEnabledChainInfos(): Promise<void> {
+    const updated = await this.requester.sendMessage(
+      BACKGROUND_PORT,
+      new TryUpdateEnabledChainInfosMsg()
+    );
+    if (updated) await this.syncNetworkProjection();
   }
 
   @flow
   *toggleChainInfoInUI(chainId: string) {
-    chainId = ChainIdHelper.parse(chainId).identifier;
-    const enabling = this.chainInfoInUIConfig.disabledChains.includes(chainId);
-
-    let disableChainIds: string[];
-    if (enabling) {
-      disableChainIds = this.chainInfoInUIConfig.disabledChains.filter(
-        (chain) => chain !== chainId
-      );
-    } else {
-      if (this.enabledChainInfosInUI.length === 1) {
-        // Can't turn off all chains.
-        return;
-      }
-
-      disableChainIds = [...this.chainInfoInUIConfig.disabledChains, chainId];
-    }
-
-    const disablingSelected =
-      !enabling &&
-      ChainIdHelper.parse(this.current.chainId).identifier === chainId;
-
-    if (disablingSelected) {
-      const other = this.chainInfosInUI.find(
-        (chainInfo) =>
-          ChainIdHelper.parse(chainInfo.chainId).identifier !== chainId
-      );
-
-      if (!other) {
-        return;
-      }
-
-      try {
-        yield* this.selectChainAndPersist(other.chainId);
-      } catch (error) {
-        console.warn(
-          "[ChainStore] Failed to switch before disabling chain:",
-          error
-        );
-        return;
-      }
-    }
-
-    yield this.kvStore.set<{ disabledChains: string[] }>(
-      "chain_info_in_ui_config",
-      {
-        disabledChains: disableChainIds,
-      }
+    yield flowResult(
+      this.toggleMultipleChainInfoInUI([chainId], !this.isEnabledChain(chainId))
     );
-
-    this.chainInfoInUIConfig.disabledChains = disableChainIds;
   }
 
   @flow
   *toggleMultipleChainInfoInUI(chainIds: string[], isVisible: boolean) {
-    let disableChainIds = [...this.chainInfoInUIConfig.disabledChains];
+    const vaultId = this.selectedVaultId();
+    if (!vaultId || !chainIds.length) return;
     const hideIdentifiers = toChainIdentifierSet(chainIds);
-
-    for (let chainId of chainIds) {
-      chainId = ChainIdHelper.parse(chainId).identifier;
-
-      if (this.chainInfoInUIConfig.disabledChains.includes(chainId)) {
-        disableChainIds = disableChainIds.filter((chain) => chain !== chainId);
-      }
-
-      if (!isVisible) {
-        if (this.enabledChainInfosInUI.length === 1) {
-          // Can't turn off all chains.
-          return;
-        }
-
-        disableChainIds.push(chainId);
-      }
-    }
-
     const selectedIdentifier = ChainIdHelper.parse(
       this.current.chainId
     ).identifier;
-    const hidingSelected =
-      !isVisible && hideIdentifiers.has(selectedIdentifier);
-
-    if (hidingSelected) {
+    if (!isVisible && hideIdentifiers.has(selectedIdentifier)) {
       const otherChainId = pickFallbackWhenHidingChains(
-        this.chainInfosInUI.map((c) => c.chainId),
+        this.cosmosChainInfosInUI.map((c) => c.chainId),
         chainIds
       );
-
-      if (!otherChainId) {
+      if (!otherChainId) return;
+      // Do not disable the current network until the background has both
+      // acknowledged the switch and published its replacement.
+      yield flowResult(this.selectChainAndPersist(otherChainId));
+      if (
+        this.selectedChainId !== otherChainId ||
+        this.selectedVaultId() !== vaultId
+      )
         return;
-      }
-
-      try {
-        yield* this.selectChainAndPersist(otherChainId);
-      } catch (error) {
-        console.warn(
-          "[ChainStore] Failed to switch before disabling chains:",
-          error
-        );
-        return;
-      }
     }
-
-    yield this.kvStore.set<{ disabledChains: string[] }>(
-      "chain_info_in_ui_config",
-      {
-        disabledChains: disableChainIds,
-      }
+    const request = ++this.visibilityRequest;
+    const msg = isVisible
+      ? new EnableChainsMsg(vaultId, chainIds)
+      : new DisableChainsMsg(vaultId, chainIds);
+    const enabled = yield* toGenerator(
+      this.requester.sendMessage(BACKGROUND_PORT, msg)
     );
-
-    this.chainInfoInUIConfig.disabledChains = disableChainIds;
+    this.applyVisibility(request, vaultId, enabled);
   }
 
   get selectedChainId(): string {
@@ -401,14 +395,21 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
   protected async pullProjectionBundle(): Promise<NetworkProjection> {
     const msg = new GetNetworkProjectionMsg();
-    const [bundle, visibility] = await Promise.all([
+    const [bundle, visibility, showTestnet] = await Promise.all([
       this.requester.sendMessage(BACKGROUND_PORT, msg),
       this.projectionHydrationGate.hasReleasedInitialQueries
         ? undefined
         : this.kvStore.get<{ disabledChains: string[] }>(
             "chain_info_in_ui_config"
           ),
+      this.projectionHydrationGate.hasReleasedInitialQueries
+        ? undefined
+        : this.kvStore.get<boolean>("mobile_last_view_show_testnet"),
     ]);
+    if (showTestnet !== undefined)
+      runInAction(() => {
+        this.showTestnet = showTestnet;
+      });
     const disabledChains = visibility?.disabledChains;
     this.initialVisibility = Array.isArray(disabledChains)
       ? disabledChains
@@ -548,7 +549,7 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
         throw new Error("Can't remove the only available network");
       }
 
-      yield* this.selectChainAndPersist(fallback);
+      yield flowResult(this.selectChainAndPersist(fallback));
     }
 
     const msg = new RemoveSuggestedChainInfoMsg(chainId);

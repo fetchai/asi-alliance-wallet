@@ -1,3 +1,4 @@
+import type { Cardano } from "@cardano-sdk/core";
 import type { CardanoNetwork } from "@keplr-wallet/common";
 
 export {
@@ -5,7 +6,12 @@ export {
   getCardanoNetworkFromChainId,
 } from "@keplr-wallet/common";
 
-export async function getCardanoChainIdFromNetwork(network: CardanoNetwork) {
+export async function getCardanoChainIdFromNetwork(
+  network: CardanoNetwork
+): Promise<{
+  networkId: Cardano.NetworkId;
+  networkMagic: Cardano.NetworkMagics;
+}> {
   const { Cardano } = await import("@cardano-sdk/core");
 
   switch (network) {

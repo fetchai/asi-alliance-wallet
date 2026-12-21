@@ -1,0 +1,16 @@
+diff --git a/dist/lib.cjs/types/utils/interfaces.d.ts b/dist/lib.cjs/types/utils/interfaces.d.ts
+--- a/dist/lib.cjs/types/utils/interfaces.d.ts
++++ b/dist/lib.cjs/types/utils/interfaces.d.ts
+@@ -482,3 +482,3 @@
+ };
+-export interface UserOperationGas extends Record<string, string> {
++export type UserOperationGas = {
+     callGasLimit: string;
+diff --git a/dist/lib.cjs/types/Transaction/TransactionStateManager.d.ts b/dist/lib.cjs/types/Transaction/TransactionStateManager.d.ts
+--- a/dist/lib.cjs/types/Transaction/TransactionStateManager.d.ts
++++ b/dist/lib.cjs/types/Transaction/TransactionStateManager.d.ts
+@@ -3,3 +3,3 @@
+ import { EthereumTransactionEvents, EthereumTransactionMeta, TransactionParams } from "../utils/interfaces";
+-export declare class TransactionStateManager extends BaseTransactionStateManager<TransactionParams, EthereumTransactionMeta, EthereumTransactionEvents<TransactionParams, EthereumTransactionMeta>> implements ITransactionStateManager<TransactionParams> {
++export declare class TransactionStateManager extends BaseTransactionStateManager<TransactionParams, EthereumTransactionMeta, EthereumTransactionEvents<TransactionParams, EthereumTransactionMeta>> implements ITransactionStateManager<TransactionParams, EthereumTransactionMeta> {
+     constructor({ config, state, getCurrentChainId, }: {

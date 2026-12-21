@@ -18,7 +18,6 @@ export const SecurityAndPrivacyScreen: FunctionComponent = observer(() => {
 
   const smartNavigation = useSmartNavigation();
 
-  // Keyring projection: the selected wallet type replaces `keyRingType`.
   const showPrivateData = canShowPrivateData(
     keyRingStore.selectedKeyInfo?.type ?? ""
   );

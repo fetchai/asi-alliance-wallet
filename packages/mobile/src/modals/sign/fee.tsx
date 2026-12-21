@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useState } from "react";
 import { observer } from "mobx-react-lite";
+import { formatFeeAmount } from "utils/format/format";
 import { IFeeConfig, IGasConfig } from "@keplr-wallet/hooks";
 import { Text, View, ViewStyle } from "react-native";
 import { useStore } from "stores/index";
@@ -76,13 +77,14 @@ export const FeeInSign: FunctionComponent<{
                   ]) as ViewStyle
                 }
               >
-                {feeConfig
-                  .getFeeTypePretty(
-                    feeConfig.feeType ? feeConfig.feeType : "average"
-                  )
-                  .hideIBCMetadata(true)
-                  .trim(true)
-                  .toMetricPrefix(isEvm)}
+                {formatFeeAmount(
+                  feeConfig
+                    .getFeeTypePretty(
+                      feeConfig.feeType ? feeConfig.feeType : "average"
+                    )
+                    .hideIBCMetadata(true),
+                  isEvm
+                )}
               </Text>
               <IconButton
                 backgroundBlur={false}
@@ -133,11 +135,26 @@ export const FeeInSign: FunctionComponent<{
           </Text>
           <View
             style={
-              style.flatten(["flex", "flex-row", "items-end"]) as ViewStyle
+              style.flatten([
+                "flex-1",
+                "flex-row",
+                "flex-wrap",
+                "justify-end",
+                "items-end",
+                "margin-left-6",
+              ]) as ViewStyle
             }
           >
-            <Text style={style.flatten(["body3", "color-dark"]) as ViewStyle}>
-              {fee?.trim(true).toMetricPrefix(isEvm).toString() ?? "—"}
+            <Text
+              style={
+                style.flatten([
+                  "body3",
+                  "color-dark",
+                  "text-right",
+                ]) as ViewStyle
+              }
+            >
+              {fee ? formatFeeAmount(fee, isEvm) : "—"}
             </Text>
             {price ? (
               <Text

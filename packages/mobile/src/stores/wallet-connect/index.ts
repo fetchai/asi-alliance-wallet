@@ -1,5 +1,9 @@
 import WalletConnect from "@walletconnect/client";
-import { KeyRingStore, PermissionStore } from "@keplr-wallet/stores-core";
+import {
+  KeyRingStore,
+  PermissionStore,
+  PermissionManagerStore,
+} from "@keplr-wallet/stores-core";
 import {
   action,
   autorun,
@@ -13,12 +17,8 @@ import { Keplr } from "@keplr-wallet/provider";
 import { Buffer } from "buffer/";
 import { KVStore } from "@keplr-wallet/common";
 import { WCMessageRequester } from "./msg-requester";
-import { RNMessageRequesterInternal, RNRouterBackground } from "../../router";
-import {
-  ClearOriginPermissionMsg,
-  getBasicAccessPermissionType,
-} from "@keplr-wallet/background";
-import { BACKGROUND_PORT } from "@keplr-wallet/router";
+import { RNRouterBackground } from "../../router";
+import { getBasicAccessPermissionType } from "@keplr-wallet/background";
 import { computedFn } from "mobx-utils";
 import { Key } from "@keplr-wallet/types";
 import { AppState, Linking } from "react-native";
@@ -248,8 +248,7 @@ export abstract class WalletConnectManager {
 
   protected createKeplrAPI(sessionId: string) {
     return new Keplr(
-      // TODO: Set version
-      "0.12.12",
+      "0.13.11",
       "core",
       new WCMessageRequester(RNRouterBackground.EventEmitter, sessionId)
     );
@@ -413,7 +412,8 @@ export class WalletConnectStore extends WalletConnectManager {
     },
     protected override readonly chainStore: ChainStore,
     protected override readonly keyRingStore: KeyRingStore,
-    protected readonly permissionStore: PermissionStore
+    protected readonly permissionStore: PermissionStore,
+    protected readonly permissionManagerStore: PermissionManagerStore
   ) {
     super(chainStore, keyRingStore);
 
@@ -716,11 +716,8 @@ export class WalletConnectStore extends WalletConnectManager {
       })
     );
 
-    await new RNMessageRequesterInternal().sendMessage(
-      BACKGROUND_PORT,
-      new ClearOriginPermissionMsg(
-        WCMessageRequester.getVirtualSessionURL(client.session.key)
-      )
+    await this.permissionManagerStore.clearOrigin(
+      WCMessageRequester.getVirtualSessionURL(client.session.key)
     );
   }
 }

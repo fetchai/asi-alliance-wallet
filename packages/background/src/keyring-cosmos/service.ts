@@ -2322,37 +2322,26 @@ Salt: ${salt}`;
     const accSeq = `${sender}/${sequence}`;
 
     const txTracer = new TendermintTxTracer(chainInfo.rpc, "/websocket");
-    txTracer.addEventListener("error", () => {
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timeout);
       try {
         txTracer.close();
       } catch {
-        // noop
+        // Best-effort cleanup for telemetry.
       }
-    });
-    txTracer.addEventListener("close", () => {
-      try {
-        txTracer.close();
-      } catch {
-        // noop
-      }
-    });
-    setTimeout(() => {
-      try {
-        txTracer.close();
-      } catch {
-        // noop
-      }
-    }, 5 * 60 * 1000);
+    };
+    const timeout = setTimeout(close, 5 * 60 * 1000);
+    txTracer.addEventListener("error", close);
+    txTracer.addEventListener("close", close);
     txTracer
       .traceTx({
         "tx.acc_seq": accSeq,
       })
       .then((res) => {
-        try {
-          txTracer.close();
-        } catch {
-          // noop
-        }
+        close();
 
         if (!res) {
           return;
@@ -2377,7 +2366,7 @@ Salt: ${salt}`;
             }
           }
         }
-      });
+      }, close);
   }
 
   // XXX: There are other way to handle tx with ethermint on ledger.

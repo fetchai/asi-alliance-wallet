@@ -96,19 +96,14 @@ export function isYourWalletsAddressSnapshotCurrent(
 }
 
 function rowFromVaultKeyResponse(
-  row: VaultKeyResponses[number]
+  row: VaultKeyResponses[number],
+  chainId: string
 ): YourWalletsAddressRow {
-  if (row.status === "fulfilled") {
-    return { state: "ready", address: row.value.bech32Address };
-  }
-  // The read publishes per-vault `cached` addresses when derivation
-  // failed for that vault only; bind them to the same vaultId, never to a
-  // neighbouring row.
-  const cached = row.cached?.bech32Address;
-  if (cached) {
-    return { state: "ready", address: cached };
-  }
-  return { state: "error" };
+  const key = row.status === "fulfilled" ? row.value : row.cached;
+  const address = (
+    chainId.startsWith("eip155:") ? key?.ethereumHexAddress : key?.bech32Address
+  )?.trim();
+  return address ? { state: "ready", address } : { state: "error" };
 }
 
 /**
@@ -183,7 +178,7 @@ export async function syncYourWalletsAddresses(
     if (!requestedVaultIds.has(row.vaultId) || !liveVaultIds.has(row.vaultId)) {
       continue;
     }
-    rows[row.vaultId] = rowFromVaultKeyResponse(row);
+    rows[row.vaultId] = rowFromVaultKeyResponse(row, snapshot.chainId);
   }
 
   for (const vaultId of snapshot.vaultIds) {

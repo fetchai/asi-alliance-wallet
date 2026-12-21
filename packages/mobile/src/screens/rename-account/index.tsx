@@ -1,11 +1,10 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, { FunctionComponent, useState } from "react";
 import { PageWithScrollView } from "components/page";
 import { useStore } from "stores/index";
 import { useStyle } from "styles/index";
 import { InputCardView } from "components/new/card-view/input-card";
 import { Button } from "components/button";
 import { KeyboardSpacerView } from "components/keyboard";
-import { KeyInfo } from "@keplr-wallet/background";
 import { Text, View, ViewStyle } from "react-native";
 import {
   NavigationProp,
@@ -13,8 +12,9 @@ import {
   useNavigation,
 } from "@react-navigation/native";
 import { getKeyRingNameByChain, validateWalletName } from "utils/format/format";
+import { observer } from "mobx-react-lite";
 
-export const RenameWalletScreen: FunctionComponent = () => {
+export const RenameWalletScreen: FunctionComponent = observer(() => {
   const { keyRingStore, accountStore, chainStore } = useStore();
   const style = useStyle();
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
@@ -27,42 +27,27 @@ export const RenameWalletScreen: FunctionComponent = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [accountNameValidationError, setAccountNameValidationError] =
     useState(false);
-  const [selectedKeyInfo, setSelectedKeyInfo] = useState<KeyInfo>();
 
   const account = accountStore.getAccount(chainId);
-  // The removed `waitingNameData` (a dapp-driven pending rename request) has no
-  // KeyRingStore surface, so this screen is always editable.
-  const isReadOnly = false;
-
-  useEffect(() => {
-    const selected = keyRingStore.keyInfos.find(
-      (keyInfo) => keyInfo.isSelected
-    );
-    if (selected) {
-      setSelectedKeyInfo(selected);
-    }
-  }, []);
+  const selectedKeyInfo = keyRingStore.selectedKeyInfo;
 
   const submitNewName = async () => {
-    if (accountNameValidationError || !newName) return;
+    if (accountNameValidationError || !newName || !selectedKeyInfo) return;
 
     setIsLoading(true);
     try {
-      if (!selectedKeyInfo) return;
-
+      const existingNameByChain = getKeyRingNameByChain(selectedKeyInfo);
       const updatedNameByChain = {
-        ...getKeyRingNameByChain(selectedKeyInfo),
+        ...existingNameByChain,
         [chainId]: newName.trim(),
       };
 
-      // Current API: name + per-chain names are committed in one command.
       await keyRingStore.changeKeyRingName(
         selectedKeyInfo.id,
-        selectedKeyInfo.name || "",
+        selectedKeyInfo.name,
         updatedNameByChain
       );
 
-      setSelectedKeyInfo(undefined);
       setNewName("");
       navigation.goBack();
     } catch (e) {
@@ -94,32 +79,30 @@ export const RenameWalletScreen: FunctionComponent = () => {
       <InputCardView
         label="New wallet name"
         onChangeText={(text: string) => {
-          if (!isReadOnly) {
-            setErrorMessage("");
-            const trimmedValue = text
-              .trimStart()
-              .replace(/[^a-zA-Z0-9 @_\-\.\(\)]/g, "")
-              .replace(/ {2,}/g, " ");
-            setNewName(trimmedValue);
+          setErrorMessage("");
+          const trimmedValue = text
+            .trimStart()
+            .replace(/[^a-zA-Z0-9 @_\-\.\(\)]/g, "")
+            .replace(/ {2,}/g, " ");
+          setNewName(trimmedValue);
 
-            const isEmpty = trimmedValue === "";
-            const { isValid, isValidFormat, containsLetterOrNumber } =
-              validateWalletName(trimmedValue, keyRingStore.keyInfos);
+          const isEmpty = trimmedValue === "";
+          const { isValid, isValidFormat, containsLetterOrNumber } =
+            validateWalletName(trimmedValue, keyRingStore.keyInfos);
 
-            if (!isValid || isEmpty) {
-              setErrorMessage(
-                !isValidFormat
-                  ? "Only letters, numbers and basic symbols (_-.@#()) are allowed."
-                  : isEmpty
-                  ? "Account name cannot be empty"
-                  : !containsLetterOrNumber
-                  ? "Account name must contain at least one letter or number."
-                  : "Account name already exists, please try a different name"
-              );
-              setAccountNameValidationError(true);
-            } else {
-              setAccountNameValidationError(false);
-            }
+          if (!isValid || isEmpty) {
+            setErrorMessage(
+              !isValidFormat
+                ? "Only letters, numbers and basic symbols (_-.@#()) are allowed."
+                : isEmpty
+                ? "Account name cannot be empty"
+                : !containsLetterOrNumber
+                ? "Account name must contain at least one letter or number."
+                : "Account name already exists, please try a different name"
+            );
+            setAccountNameValidationError(true);
+          } else {
+            setAccountNameValidationError(false);
           }
         }}
         onBlur={() => setNewName(newName.trim())}
@@ -166,4 +149,4 @@ export const RenameWalletScreen: FunctionComponent = () => {
       <KeyboardSpacerView />
     </PageWithScrollView>
   );
-};
+});

@@ -39,11 +39,13 @@ export const DrawerContent: FunctionComponent<DrawerContentComponentProps> =
     const style = useStyle();
     const [search, setSearch] = useState("");
 
-    const filterChainInfos = chainStore.chainInfosInUI.filter((chainInfo) => {
-      return chainInfo.chainName
-        .toLowerCase()
-        .includes(search?.trim().toLowerCase());
-    });
+    const filterChainInfos = chainStore.cosmosChainInfosInUI.filter(
+      (chainInfo) => {
+        return chainInfo.chainName
+          .toLowerCase()
+          .includes(search?.trim().toLowerCase());
+      }
+    );
 
     return (
       <DrawerContentScrollView

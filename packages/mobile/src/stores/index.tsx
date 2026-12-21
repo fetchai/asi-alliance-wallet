@@ -1,7 +1,7 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, { FunctionComponent, useEffect } from "react";
 
-import { createRootStore, RootStore } from "./root";
 import { startMobileNetworkSurfacesSync } from "utils/network-surfaces-sync";
+import { createRootStore, RootStore } from "./root";
 
 const storeContext = React.createContext<RootStore | null>(null);
 
@@ -12,29 +12,30 @@ const storeContext = React.createContext<RootStore | null>(null);
  To prevent this problem, handle the root store statically.
  */
 let rootStore: RootStore | undefined;
+// Bump when RootStore construction changes so Fast Refresh recreates instead
+// of keeping a stale static instance.
+const ROOT_STORE_GEN = 5;
+let rootStoreGen = 0;
 
-export const StoreProvider: FunctionComponent<{
-  children?: React.ReactNode;
-}> = ({ children }) => {
-  const [stores] = useState(() => {
-    if (rootStore) {
-      return rootStore;
-    }
-
+function getRootStore(): RootStore {
+  if (!rootStore || rootStoreGen !== ROOT_STORE_GEN) {
     rootStore = createRootStore();
-    return rootStore;
-  });
+    rootStoreGen = ROOT_STORE_GEN;
+  }
+  return rootStore;
+}
+
+export const StoreProvider: FunctionComponent<React.PropsWithChildren> = ({
+  children,
+}) => {
+  const stores = getRootStore();
+  useEffect(() => startMobileNetworkSurfacesSync(stores.chainStore), [stores]);
 
   useEffect(() => {
     return () => {
       // Check the comment of `_isAndroidActivityKilled` field on `WalletConnectStore`
       stores.walletConnectStore.onAndroidActivityKilled();
     };
-  }, [stores]);
-
-  // Subscribe sync, catch-up async — unsubscribe available immediately on remount.
-  useEffect(() => {
-    return startMobileNetworkSurfacesSync(stores.chainStore);
   }, [stores]);
 
   return (

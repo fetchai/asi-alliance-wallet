@@ -18,8 +18,9 @@ import { PasswordInputModal } from "modals/password-input/modal";
 import { useSmartNavigation } from "navigation/smart-navigation";
 import { ConfirmCardModel } from "components/new/confirm-modal";
 import { DeleteWalletIcon } from "components/new/icon/delete-wallet";
+import { observer } from "mobx-react-lite";
 
-export const DeleteWalletScreen: FunctionComponent = () => {
+export const DeleteWalletScreen: FunctionComponent = observer(() => {
   const { keyRingStore, keychainStore, analyticsStore } = useStore();
   const style = useStyle();
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
@@ -33,12 +34,9 @@ export const DeleteWalletScreen: FunctionComponent = () => {
 
   const [isLoading, setIsLoading] = useState(false);
 
-  // Keyring projection: the selected wallet and its type come from
-  // `selectedKeyInfo` (the removed `keyRingType` / `multiKeyStoreInfo`).
   const selectedKeyInfo = keyRingStore.selectedKeyInfo;
-  const keyRingType = selectedKeyInfo?.type ?? "";
-
-  const showPrivateData = canShowPrivateData(keyRingType);
+  const selectedKeyType = selectedKeyInfo?.type ?? "";
+  const showPrivateData = canShowPrivateData(selectedKeyType);
 
   const submitPassword = async () => {
     setIsLoading(true);
@@ -162,22 +160,19 @@ export const DeleteWalletScreen: FunctionComponent = () => {
         isOpen={isOpenModal}
         close={() => setIsOpenModal(false)}
         title={`Enter your password to view your ${
-          keyRingType === "mnemonic" ? "mnemonic seed" : "private key"
+          selectedKeyType === "mnemonic" ? "mnemonic seed" : "private key"
         }`}
         onEnterPassword={async (password) => {
-          if (!selectedKeyInfo) {
-            return;
+          if (selectedKeyInfo) {
+            const privateData = await keyRingStore.showKeyRing(
+              selectedKeyInfo.id,
+              password
+            );
+            smartNavigation.navigateSmart("Setting.ViewPrivateData", {
+              privateData,
+              privateDataType: selectedKeyType,
+            });
           }
-
-          const privateData = await keyRingStore.showKeyRing(
-            selectedKeyInfo.id,
-            password
-          );
-
-          smartNavigation.navigateSmart("Setting.ViewPrivateData", {
-            privateData,
-            privateDataType: keyRingType,
-          });
         }}
       />
       <ConfirmCardModel
@@ -222,4 +217,4 @@ export const DeleteWalletScreen: FunctionComponent = () => {
       />
     </PageWithScrollView>
   );
-};
+});

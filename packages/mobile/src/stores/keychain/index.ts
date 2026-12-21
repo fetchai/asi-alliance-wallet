@@ -87,6 +87,11 @@ export class KeychainStore {
       throw new Error("Biometry is off");
     }
 
+    // Already unlocked (e.g. auto-biometric succeeded and user taps again).
+    if (this.keyRingStore.status === "unlocked") {
+      return;
+    }
+
     const credentials = yield* toGenerator(
       Keychain.getGenericPassword(KeychainStore.getReadOptions())
     );
