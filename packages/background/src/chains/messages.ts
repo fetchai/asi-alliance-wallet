@@ -6,6 +6,264 @@ import {
 } from "@keplr-wallet/types";
 import { ROUTE } from "./constants";
 import { ChainInfoWithCoreTypes } from "./types";
+import type {
+  NetworkAuthoritySnapshot,
+  NetworkConfigurationSnapshot,
+} from "./authority";
+
+/** Internal atomic registry + committed selection, preserving every modular family. */
+export type NetworkProjection = NetworkConfigurationSnapshot & {
+  selection: NetworkAuthoritySnapshot;
+  chainInfos: ChainInfoWithCoreTypes[];
+  modularChainInfos: ModularChainInfo[];
+};
+
+export class GetNetworkProjectionMsg extends Message<NetworkProjection> {
+  static type() {
+    return "get-network-projection";
+  }
+
+  validateBasic(): void {}
+
+  route(): string {
+    return ROUTE;
+  }
+
+  type(): string {
+    return GetNetworkProjectionMsg.type();
+  }
+}
+
+/** Internal selection command; resolves only with the durable authority ACK. */
+export class SelectSelectedChainMsg extends Message<NetworkAuthoritySnapshot> {
+  static type() {
+    return "select-selected-chain";
+  }
+
+  constructor(
+    public readonly chainId: string,
+    public readonly expectedSelection?: NetworkAuthoritySnapshot
+  ) {
+    super();
+  }
+
+  validateBasic(): void {
+    if (!nonempty(this.chainId)) {
+      throw new Error("Chain info not set");
+    }
+    const expected = this.expectedSelection;
+    if (
+      expected !== undefined &&
+      (!record(expected) ||
+        !nonempty(expected.chainId) ||
+        !integer(expected.revision, 1))
+    ) {
+      throw new Error("Invalid expected network selection");
+    }
+  }
+
+  route(): string {
+    return ROUTE;
+  }
+
+  type(): string {
+    return SelectSelectedChainMsg.type();
+  }
+}
+
+/** Public concurrency precondition only; never signing authorization. */
+export type SignSwitchOwnerStamp = {
+  bootId: string;
+  vaultId: string;
+  accountIndex: number;
+  identityRevision: number;
+  vaultSessionEpoch: number;
+};
+export type SignSwitchContext = {
+  selection: NetworkAuthoritySnapshot;
+  owner: SignSwitchOwnerStamp;
+};
+export type SignSwitchExpectedTicket = {
+  draftId: string;
+  chainId: string;
+  authorityRevision: number;
+};
+export type SignSwitchSelectionResult =
+  | { status: "not_current" }
+  | ({ status: "selected" } & SignSwitchContext)
+  | { status: "selected_context_revoked"; selection: NetworkAuthoritySnapshot };
+
+const nonempty = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0;
+const record = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+const integer = (value: unknown, minimum: number): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= minimum;
+export function validateSignSwitchOwner(
+  value: unknown
+): asserts value is SignSwitchOwnerStamp {
+  if (
+    !record(value) ||
+    !nonempty(value["bootId"]) ||
+    !nonempty(value["vaultId"]) ||
+    !integer(value["accountIndex"], 0) ||
+    value["accountIndex"] >= 0x80000000 ||
+    !integer(value["identityRevision"], 0) ||
+    !integer(value["vaultSessionEpoch"], 0)
+  )
+    throw Error("Invalid sign switch owner");
+}
+export function sameSignSwitchOwner(
+  a: SignSwitchOwnerStamp,
+  b: SignSwitchOwnerStamp
+): boolean {
+  return (
+    a.bootId === b.bootId &&
+    a.vaultId === b.vaultId &&
+    a.accountIndex === b.accountIndex &&
+    a.identityRevision === b.identityRevision &&
+    a.vaultSessionEpoch === b.vaultSessionEpoch
+  );
+}
+export class GetSignSwitchContextMsg extends Message<SignSwitchContext> {
+  static type() {
+    return "get-sign-switch-context";
+  }
+  validateBasic(): void {}
+  route(): string {
+    return ROUTE;
+  }
+  type(): string {
+    return GetSignSwitchContextMsg.type();
+  }
+}
+export class SelectSelectedChainIfCurrentMsg extends Message<SignSwitchSelectionResult> {
+  static type() {
+    return "select-selected-chain-if-current";
+  }
+  constructor(
+    public readonly chainId: string,
+    public readonly expectedSelection: NetworkAuthoritySnapshot,
+    public readonly expectedOwner: SignSwitchOwnerStamp,
+    public readonly mode: "select" | "compensate" = "select",
+    public readonly expectedTicket?: SignSwitchExpectedTicket
+  ) {
+    super();
+  }
+  validateBasic(): void {
+    const selection = this.expectedSelection;
+    if (
+      !nonempty(this.chainId) ||
+      !record(selection) ||
+      !nonempty(selection.chainId) ||
+      !integer(selection.revision, 1) ||
+      (this.mode !== "select" && this.mode !== "compensate")
+    )
+      throw Error("Invalid sign switch selection");
+    validateSignSwitchOwner(this.expectedOwner);
+    const ticket = this.expectedTicket;
+    if (this.mode === "compensate") {
+      if (
+        !record(ticket) ||
+        !nonempty(ticket.draftId) ||
+        ticket.chainId !== selection.chainId ||
+        ticket.authorityRevision !== selection.revision
+      )
+        throw Error("Invalid sign switch compensation ticket");
+    } else if (ticket !== undefined)
+      throw Error("Unexpected sign switch ticket");
+  }
+  route(): string {
+    return ROUTE;
+  }
+  type(): string {
+    return SelectSelectedChainIfCurrentMsg.type();
+  }
+}
+
+export class IssueSignSwitchTicketMsg extends Message<{ ok: true }> {
+  public static type() {
+    return "issue-sign-switch-ticket";
+  }
+
+  constructor(
+    public readonly interactionId: string,
+    public readonly chainId: string
+  ) {
+    super();
+  }
+
+  validateBasic(): void {
+    if (!this.interactionId) {
+      throw new Error("interactionId not set");
+    }
+    if (!this.chainId) {
+      throw new Error("chainId not set");
+    }
+  }
+
+  route(): string {
+    return ROUTE;
+  }
+
+  type(): string {
+    return IssueSignSwitchTicketMsg.type();
+  }
+}
+
+/** Query whether the sign switch ticket is still valid for this interaction. */
+export class GetSignSwitchTicketValidMsg extends Message<{ valid: boolean }> {
+  public static type() {
+    return "get-sign-switch-ticket-valid";
+  }
+
+  constructor(
+    public readonly interactionId: string,
+    public readonly expectedChainId: string
+  ) {
+    super();
+  }
+
+  validateBasic(): void {
+    if (!this.interactionId) {
+      throw new Error("interactionId not set");
+    }
+    if (!this.expectedChainId) {
+      throw new Error("expectedChainId not set");
+    }
+  }
+
+  route(): string {
+    return ROUTE;
+  }
+
+  type(): string {
+    return GetSignSwitchTicketValidMsg.type();
+  }
+}
+
+/** Drop ticket (supersede / undo after CTA ACK). */
+export class ClearSignSwitchTicketMsg extends Message<{ ok: true }> {
+  public static type() {
+    return "clear-sign-switch-ticket";
+  }
+
+  constructor(public readonly interactionId?: string) {
+    super();
+  }
+
+  validateBasic(): void {
+    // noop — clear all or matching id
+  }
+
+  route(): string {
+    return ROUTE;
+  }
+
+  type(): string {
+    return ClearSignSwitchTicketMsg.type();
+  }
+}
 
 export class SetSelectedChainMsg extends Message<void> {
   public static type() {
@@ -20,10 +278,6 @@ export class SetSelectedChainMsg extends Message<void> {
     if (!this.chainId) {
       throw new Error("Chain info not set");
     }
-  }
-
-  override approveExternal(): boolean {
-    return true;
   }
 
   route(): string {

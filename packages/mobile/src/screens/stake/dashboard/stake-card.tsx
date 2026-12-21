@@ -1,5 +1,5 @@
 import React, { FunctionComponent } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { PieChart } from "react-native-gifted-charts";
 import { useStyle } from "styles/index";
 import { CardDivider } from "components/card";
@@ -193,12 +193,10 @@ export const StakeCard: FunctionComponent = () => {
     return (
       <CardDivider
         vertical={true}
-        style={
-          [
-            style.flatten(["width-4", "border-radius-4"]),
-            { backgroundColor: color },
-          ] as ViewStyle
-        }
+        style={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["width-4", "border-radius-4"]),
+          { backgroundColor: color },
+        ])}
       />
     );
   };
@@ -326,39 +324,33 @@ export const StakeCard: FunctionComponent = () => {
                             textColor={style.flatten(["color-dark"]).color}
                           />
                           <Text
-                            style={
-                              [
-                                style.flatten([
-                                  "color-dark",
-                                  "subtitle2",
-                                  "padding-left-4",
-                                ]),
-                                { lineHeight: 16 },
-                              ] as ViewStyle
-                            }
+                            style={StyleSheet.flatten<TextStyle>([
+                              style.flatten([
+                                "color-dark",
+                                "subtitle2",
+                                "padding-left-4",
+                              ]),
+                              { lineHeight: 16 },
+                            ])}
                           >
                             {`${item.denom}`}
                           </Text>
                         </React.Fragment>
                       ) : (
                         <Text
-                          style={
-                            [
-                              style.flatten(["color-dark", "subtitle2"]),
-                              { lineHeight: 16 },
-                            ] as ViewStyle
-                          }
+                          style={StyleSheet.flatten<TextStyle>([
+                            style.flatten(["color-dark", "subtitle2"]),
+                            { lineHeight: 16 },
+                          ])}
                         >
                           {item.formattedBalance}
                         </Text>
                       )}
                       <Text
-                        style={
-                          [
-                            style.flatten(["color-gray-300", "subtitle2"]),
-                            { lineHeight: 18 },
-                          ] as ViewStyle
-                        }
+                        style={StyleSheet.flatten<TextStyle>([
+                          style.flatten(["color-gray-300", "subtitle2"]),
+                          { lineHeight: 18 },
+                        ])}
                       >
                         {` (${item.percentageValue.toFixed(2)}%)`}
                       </Text>
@@ -392,7 +384,10 @@ export const StakeCard: FunctionComponent = () => {
       {renderLegendComponent()}
       {total > 0 && (
         <View
-          style={[style.flatten(["items-end"]), { flex: 2.3 }] as ViewStyle}
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["items-end"]),
+            { flex: 2.3 },
+          ])}
         >
           <PieChart
             data={pieData}

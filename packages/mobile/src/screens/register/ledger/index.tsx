@@ -1,4 +1,4 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, { FunctionComponent, useEffect, useRef, useState } from "react";
 import { RouteProp, useRoute } from "@react-navigation/native";
 import { RegisterConfig } from "@keplr-wallet/hooks";
 import { useStyle } from "styles/index";
@@ -27,21 +27,20 @@ import { HideEyeIcon } from "components/new/icon/hide-eye-icon";
 import { PasswordValidateView } from "components/new/password-validate/password-validate";
 import { XmarkIcon } from "components/new/icon/xmark";
 import { CheckIcon } from "components/new/icon/check";
-import TransportBLE, {
-  bleManager,
-} from "@ledgerhq/react-native-hw-transport-ble";
+import { bleManager } from "@ledgerhq/react-native-hw-transport-ble";
 import { State } from "react-native-ble-plx";
 import * as Location from "expo-location";
 import { LocationAccuracy } from "expo-location";
 import DeviceInfo from "react-native-device-info";
 import { LedgerLocationErrorModel } from "modals/ledger/ledger-error";
 import { LedgerGranterModal } from "modals/ledger";
+import { commitSelectedLedgerDevice } from "modals/sign/ledger-sign";
 import { SelectNetwork } from "components/new/select-network";
+import { setLastUsedLedgerDeviceId } from "utils/ledger";
 import {
   getNextDefaultAccountName,
   validateAccountName,
 } from "utils/format/format";
-import { Ledger, LedgerApp } from "@keplr-wallet/background";
 
 interface FormData {
   name: string;
@@ -73,7 +72,7 @@ export const LedgerScreen: FunctionComponent = () => {
 
   const style = useStyle();
 
-  const { analyticsStore, ledgerInitStore, keyRingStore } = useStore();
+  const { analyticsStore, keyRingStore } = useStore();
 
   const smartNavigation = useSmartNavigation();
 
@@ -94,7 +93,23 @@ export const LedgerScreen: FunctionComponent = () => {
   const currentName = watch("name", defaultAccountName);
 
   const [isCreating, setIsCreating] = useState(false);
-  const [showLedgerModal, setShowLedgerModal] = useState(false);
+  const [ledgerModalAttemptId, setLedgerModalAttemptId] = useState<number>();
+  const nextAttemptId = useRef(0);
+  const attempt = useRef<{
+    id: number;
+    name: string;
+    password: string;
+    path: typeof bip44Option.bip44HDPath;
+    networks: string[];
+    started: boolean;
+    committing: boolean;
+  }>();
+  useEffect(
+    () => () => {
+      attempt.current = undefined;
+    },
+    []
+  );
   const [selectedNetworks, setSelectedNetworks] = useState<string[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
@@ -297,33 +312,48 @@ export const LedgerScreen: FunctionComponent = () => {
       return;
     }
 
+    if (attempt.current) return;
+    attempt.current = {
+      id: ++nextAttemptId.current,
+      name: getValues("name"),
+      password: getValues("password"),
+      path: { ...bip44Option.bip44HDPath },
+      networks: [...selectedNetworks],
+      started: false,
+      committing: false,
+    };
     setIsCreating(true);
-    setShowLedgerModal(true);
+    setLedgerModalAttemptId(attempt.current.id);
   });
 
-  const onLedgerDeviceSelected = async (deviceId: string) => {
+  const onLedgerDeviceSelected = async (
+    attemptId: number,
+    deviceId: string
+  ) => {
+    const current = attempt.current;
+    if (!current || current.id !== attemptId || current.started) return;
     try {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      const ledger = await Ledger.init(
-        () => TransportBLE.open(deviceId),
-        undefined,
-        LedgerApp.Cosmos,
-        "Cosmos"
+      const created = await commitSelectedLedgerDevice(
+        deviceId,
+        attemptId,
+        current,
+        () => attempt.current === current,
+        async (pubKey) => {
+          await registerConfig.createLedger(
+            pubKey,
+            current.name,
+            current.password,
+            current.path,
+            "Cosmos",
+            current.networks
+          );
+        }
       );
-      const pubkey = await ledger.getPublicKey(
-        LedgerApp.Cosmos,
-        bip44Option.bip44HDPath
-      );
-      await ledger.close();
-
-      await registerConfig.createLedger(
-        pubkey,
-        getValues("name"),
-        getValues("password"),
-        bip44Option.bip44HDPath,
-        "Cosmos",
-        selectedNetworks
-      );
+      if (!created) return;
+      await setLastUsedLedgerDeviceId(deviceId).catch((error) => {
+        console.warn("Unable to remember Ledger device", error);
+      });
+      if (attempt.current !== current) return;
       analyticsStore.setUserProperties({
         registerType: "ledger",
         accountType: "ledger",
@@ -331,25 +361,29 @@ export const LedgerScreen: FunctionComponent = () => {
       analyticsStore.logEvent("register_done_click", {
         pageName: "Register",
       });
-      setShowLedgerModal(false);
       smartNavigation.reset({
         index: 0,
         routes: [
           {
             name: "Register.End",
             params: {
-              password: getValues("password"),
+              password: current.password,
             },
           },
         ],
       });
     } catch (e) {
-      ledgerInitStore.abortAll();
-      // Definitely, the error can be thrown when the ledger connection failed
-      console.log("Ledger:Creation", e);
-      setShowLedgerModal(false);
+      if (attempt.current === current)
+        Alert.alert(
+          "Unable to connect Ledger",
+          e instanceof Error ? e.message : "Ledger account setup failed"
+        );
     } finally {
-      setIsCreating(false);
+      if (attempt.current === current) {
+        attempt.current = undefined;
+        setLedgerModalAttemptId(undefined);
+        setIsCreating(false);
+      }
     }
   };
 
@@ -668,14 +702,23 @@ export const LedgerScreen: FunctionComponent = () => {
           }}
         />
       }
-      <LedgerGranterModal
-        isOpen={showLedgerModal}
-        close={() => {
-          setShowLedgerModal(false);
-          setIsCreating(false);
-        }}
-        onSelectDevice={onLedgerDeviceSelected}
-      />
+      {ledgerModalAttemptId !== undefined && (
+        <LedgerGranterModal
+          key={ledgerModalAttemptId}
+          isOpen={true}
+          close={() => {
+            const current = attempt.current;
+            if (current?.id !== ledgerModalAttemptId || current.committing)
+              return;
+            attempt.current = undefined;
+            setLedgerModalAttemptId(undefined);
+            setIsCreating(false);
+          }}
+          onSelectDevice={(deviceId) =>
+            onLedgerDeviceSelected(ledgerModalAttemptId, deviceId)
+          }
+        />
+      )}
     </PageWithScrollView>
   );
 };

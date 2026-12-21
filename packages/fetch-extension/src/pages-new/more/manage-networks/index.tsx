@@ -3,7 +3,7 @@ import { SearchBar } from "@components-v2/search-bar";
 import { TabsPanel } from "@components-v2/tabs/tabsPanel-2";
 import { HeaderLayout } from "@layouts-v2/header-layout";
 import { observer } from "mobx-react-lite";
-import React, { FunctionComponent, useState } from "react";
+import React, { FunctionComponent, useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import { useNavigate } from "react-router";
 import { useStore } from "../../../stores";
@@ -15,24 +15,36 @@ import {
   isCosmosTabChain,
   isEvmTabChain,
 } from "@utils/filters";
+import { walletSupportsCardano } from "@utils/wallet-picker-address-sync";
 import { NoResults } from "@components-v2/no-results";
 
 export const ManageNetworks: FunctionComponent = observer(() => {
   const intl = useIntl();
   const navigate = useNavigate();
 
-  const { chainStore, analyticsStore } = useStore();
+  const { chainStore, analyticsStore, keyRingStore } = useStore();
 
   const [cosmosSearchTerm, setCosmosSearchTerm] = useState("");
   const [evmSearchTerm, setEvmSearchTerm] = useState("");
+  const [cardanoSearchTerm, setCardanoSearchTerm] = useState("");
   const [selectedTab, setSelectedTab] = useState("Cosmos");
+  const [toggleError, setToggleError] = useState<string>();
+  const togglePending = useRef(false);
 
-  const mainChainList = chainStore.chainInfos.filter((chainInfo) =>
-    isCosmosTabChain(chainInfo)
+  const mainChainList = chainStore.chainInfos.filter(
+    (chainInfo) =>
+      isCosmosTabChain(chainInfo) && !chainInfo.features?.includes("cardano")
   );
 
   const evmChainList = chainStore.chainInfos.filter((chainInfo) =>
     isEvmTabChain(chainInfo)
+  );
+
+  const wallet = keyRingStore.selectedKeyInfo;
+  const isCardanoSupported =
+    wallet !== undefined && walletSupportsCardano(wallet);
+  const cardanoChainList = chainStore.chainInfos.filter((chainInfo) =>
+    chainInfo.features?.includes("cardano")
   );
 
   const isChainEnabled = (chainId: string) => {
@@ -41,15 +53,27 @@ export const ManageNetworks: FunctionComponent = observer(() => {
     );
   };
 
-  const onToggleChain = async (chainId: string) => {
-    const isEnabled = isChainEnabled(chainId);
-    if (isEnabled) {
-      await chainStore.disableChainInfoInUI(chainId);
-    } else {
-      await chainStore.enableChainInfoInUI(chainId);
+  const onToggleChain = async (chainId: string, cardano = false) => {
+    if (togglePending.current) return;
+    togglePending.current = true;
+    setToggleError(undefined);
+    try {
+      if (cardano) {
+        await chainStore.toggleChainInfoInUI(chainId);
+      } else {
+        if (isChainEnabled(chainId)) {
+          await chainStore.disableChainInfoInUI(chainId);
+        } else {
+          await chainStore.enableChainInfoInUI(chainId);
+        }
+        await chainStore.updateChainInfosFromBackground();
+        await chainStore.updateEnabledChainIdentifiersFromBackground();
+      }
+    } catch {
+      setToggleError("Could not update the network. Please try again.");
+    } finally {
+      togglePending.current = false;
     }
-    await chainStore.updateChainInfosFromBackground();
-    await chainStore.updateEnabledChainIdentifiersFromBackground();
   };
 
   const tabs = [
@@ -80,7 +104,7 @@ export const ManageNetworks: FunctionComponent = observer(() => {
                 text="Add Custom Cosmos Network"
               />
             }
-            emptyContent={<NoResults styles={{ height: "250px" }} />}
+            emptyContent={<NoResults styles={{ height: "200px" }} />}
             renderResult={(chainInfo, index) => (
               <Card
                 key={index}
@@ -138,7 +162,7 @@ export const ManageNetworks: FunctionComponent = observer(() => {
                 text={"Add Custom EVM Network"}
               />
             }
-            emptyContent={<NoResults styles={{ height: "290px" }} />}
+            emptyContent={<NoResults styles={{ height: "200px" }} />}
             renderResult={(chainInfo, index) => (
               <Card
                 key={index}
@@ -169,6 +193,48 @@ export const ManageNetworks: FunctionComponent = observer(() => {
         </div>
       ),
     },
+    {
+      id: "Cardano",
+      component: isCardanoSupported ? (
+        <div>
+          <SearchBar
+            searchTerm={cardanoSearchTerm}
+            onSearchTermChange={setCardanoSearchTerm}
+            valuesArray={cardanoChainList}
+            filterFunction={getFilteredChainValues}
+            emptyContent={<NoResults styles={{ height: "200px" }} />}
+            renderResult={(chainInfo, index) => (
+              <Card
+                key={index}
+                leftImage={
+                  chainInfo.embedded.chainSymbolImageUrl !== undefined
+                    ? chainInfo.embedded.chainSymbolImageUrl
+                    : chainInfo.chainName
+                    ? chainInfo.chainName[0].toUpperCase()
+                    : ""
+                }
+                leftImageStyle={{
+                  backgroundColor: !chainInfo.embedded.chainSymbolImageUrl
+                    ? "#dddfdf"
+                    : "transparent",
+                }}
+                heading={chainInfo.chainName}
+                rightContent={
+                  <ToggleSwitchButton
+                    checked={chainStore.isEnabledChain(chainInfo.chainId)}
+                    onChange={async () => {
+                      await onToggleChain(chainInfo.chainId, true);
+                    }}
+                  />
+                }
+              />
+            )}
+          />
+        </div>
+      ) : (
+        <p>Cardano networks are unavailable for the selected wallet.</p>
+      ),
+    },
   ];
 
   return (
@@ -182,6 +248,8 @@ export const ManageNetworks: FunctionComponent = observer(() => {
         id:
           selectedTab === "EVM"
             ? "chain.manage-networks.evm"
+            : selectedTab === "Cardano"
+            ? "chain.manage-networks.cardano"
             : "chain.manage-networks.cosmos",
       })}
       onBackButton={() => {
@@ -189,9 +257,10 @@ export const ManageNetworks: FunctionComponent = observer(() => {
       }}
     >
       <div className={style["chainListContainer"]}>
+        {toggleError && <p role="alert">{toggleError}</p>}
         <TabsPanel
           onTabChange={(tabId: string) => {
-            setSelectedTab;
+            setSelectedTab(tabId);
             analyticsStore.logEvent(`${tabId.toLowerCase()}_tab_click`, {
               pageName: "Home",
             });

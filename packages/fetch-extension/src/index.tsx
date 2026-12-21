@@ -1,3 +1,4 @@
+import { HeaderLayout } from "@layouts-v2/header-layout";
 /* eslint-disable react/no-deprecated */
 // Shim ------------
 
@@ -26,7 +27,7 @@ import { AppIntlProvider } from "./languages";
 
 import "./styles/global.scss";
 
-import { HashRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, Route, Routes, useNavigate } from "react-router-dom";
 
 import { IBCTransferPage } from "./pages-new/more/ibc-transfer";
 import { AccessPage /*, Secret20ViewingKeyAccessPage*/ } from "./pages/access";
@@ -68,6 +69,7 @@ import { Keplr } from "@keplr-wallet/provider";
 import { BACKGROUND_PORT } from "@keplr-wallet/router";
 import { InExtensionMessageRequester } from "@keplr-wallet/router-extension";
 import manifest from "./manifest.v2.json";
+import { CardanoActivityDetails } from "./pages-new/activity/cardano/details";
 import { ActivityPage } from "./pages-new/activity";
 import { ActivityDetails } from "./pages-new/activity/activity-details";
 import { AssetView } from "./pages-new/asset-view";
@@ -77,6 +79,7 @@ import { BridgePage } from "./pages-new/bridge";
 import { BridgeHistoryView } from "./pages-new/bridge/bridge-history";
 import { ChangeNamePageV2 } from "./pages-new/keyring-dev/change";
 import { DeleteWallet } from "./pages-new/keyring-dev/delete";
+import { CardanoBlockfrostApiPage } from "./pages-new/more/cardano/blockfrost-api";
 import { MorePage } from "./pages-new/more";
 import { ExportToMobilePage } from "./pages-new/more/export-to-mobile";
 import { MoreLanguagePage } from "./pages-new/more/language";
@@ -264,6 +267,27 @@ const AutoLockMonitor: FunctionComponent = observer(() => {
 //   return null;
 // });
 
+const CardanoBlockfrostSettingsRoute: FunctionComponent = observer(() => {
+  const { chainStore, keyRingStore } = useStore();
+  const navigate = useNavigate();
+  return (
+    <HeaderLayout
+      showTopMenu
+      smallTitle
+      showBottomMenu={false}
+      showChainName
+      canChangeChainInfo={false}
+      alternativeTitle="Blockfrost API"
+      onBackButton={() => navigate(-1)}
+    >
+      <CardanoBlockfrostApiPage
+        chainId={chainStore.current.chainId}
+        unlocked={keyRingStore.status === "unlocked"}
+      />
+    </HeaderLayout>
+  );
+});
+
 const App = observer(() => {
   const initAccountsOnce = useRef(false);
   return (
@@ -298,6 +322,10 @@ const App = observer(() => {
                               element={<Secret20ViewingKeyAccessPage />}
                             />
                             <Route
+                              path="/activity/cardano/:txId"
+                              element={<CardanoActivityDetails />}
+                            />
+                            <Route
                               path="/activity-details"
                               element={<ActivityDetails />}
                             />
@@ -325,6 +353,10 @@ const App = observer(() => {
                               element={<KeystoneSignPage />}
                             />
                             <Route path="/more" element={<MorePage />} />
+                            <Route
+                              path="/more/cardano/blockfrost-api"
+                              element={<CardanoBlockfrostSettingsRoute />}
+                            />
                             <Route
                               path="/more/language"
                               element={<MoreLanguagePage />}

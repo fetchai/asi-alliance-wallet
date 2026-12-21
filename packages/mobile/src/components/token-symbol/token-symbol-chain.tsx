@@ -1,6 +1,6 @@
 import React, { FunctionComponent } from "react";
 import { StyleSheet, View, ViewStyle } from "react-native";
-import { AppCurrency, Currency } from "@keplr-wallet/types";
+import { AppCurrency } from "@keplr-wallet/types";
 import { useStyle } from "styles/index";
 import FastImage from "react-native-fast-image";
 import { VectorCharacter } from "components/vector-character";
@@ -11,9 +11,7 @@ export const TokenSymbolUsingChainInfo: FunctionComponent<{
 
   currency: AppCurrency;
   chainInfo: {
-    [x: string]: any;
-    chainName: string;
-    stakeCurrency?: Currency;
+    chainSymbolImageUrl?: string;
   };
   size: number;
 

@@ -79,6 +79,9 @@ export interface IChainInfoImpl<C extends ChainInfo = ChainInfo> {
     | undefined;
   readonly hideInUI: boolean | undefined;
   readonly isTestnet: boolean | undefined;
+  readonly txExplorer:
+    | { readonly name: string; readonly txUrl: string }
+    | undefined;
 }
 
 export interface IModularChainInfoImpl<

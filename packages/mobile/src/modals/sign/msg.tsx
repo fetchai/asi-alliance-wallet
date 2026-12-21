@@ -2,19 +2,19 @@ import React, { FunctionComponent } from "react";
 import { View, Text, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 
-export const Msg: FunctionComponent<{
-  title: string;
-}> = ({ title, children }) => {
+export const Msg: FunctionComponent<
+  React.PropsWithChildren<{
+    title: string;
+  }>
+> = ({ title, children }) => {
   const style = useStyle();
 
   return (
     <View
-      style={
-        [
-          style.flatten(["padding-16"]),
-          { backgroundColor: "#f6f6f6", borderRadius: 12 },
-        ] as ViewStyle
-      }
+      style={[
+        style.flatten(["padding-16"]) as ViewStyle,
+        { backgroundColor: "#f6f6f6", borderRadius: 12 },
+      ]}
     >
       <Text
         style={

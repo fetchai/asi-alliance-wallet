@@ -1,4 +1,22 @@
-import { PlainObject, Vault, VaultService } from "../vault";
+import {
+  PlainObject,
+  Vault,
+  VaultService,
+  VaultTransitionSections,
+  VaultOperationRevokedAfterCommitError,
+  VaultRemovalCallbacksAfterCommitError,
+} from "../vault";
+import {
+  canonical,
+  persistenceHash,
+  isHex,
+  RecoveryRequiredError,
+} from "../vault/persistence";
+import {
+  readReleasedWallets,
+  releasedFingerprint,
+  releasedSelectionIndex,
+} from "./legacy/migration";
 import {
   BIP44HDPath,
   ExportedKeyRingVault,
@@ -6,6 +24,9 @@ import {
   KeyInfo,
   KeyRing,
   KeyRingStatus,
+  KeyRingIdentityTransition,
+  AccountSwitchRequest,
+  AccountSwitchCompletion,
 } from "./types";
 import { Env, MessageRequester, WEBPAGE_PORT } from "@keplr-wallet/router";
 import {
@@ -14,8 +35,9 @@ import {
   PubKeyStarknet,
 } from "@keplr-wallet/crypto";
 import { ChainsService } from "../chains";
-import { action, autorun, makeObservable, observable, runInAction } from "mobx";
-import { KVStore } from "@keplr-wallet/common";
+import { PREFERRED_DEFAULT_CHAIN_ID } from "../chains/default-chain";
+import { action, autorun, makeObservable, observable } from "mobx";
+import { KVStore, RegisteredChainFamily } from "@keplr-wallet/common";
 import { Bech32Address, ChainIdHelper } from "@keplr-wallet/cosmos";
 import { InteractionService } from "../interaction";
 import {
@@ -36,13 +58,77 @@ import { Buffer as NodeBuffer } from "buffer";
 import { Descriptor } from "../keyring-bitcoin";
 import { SwitchAccountMsg } from "./messages";
 import { PermissionService } from "../permission";
+import { CardanoVaultAdapter, cardanoMetadata } from "../cardano";
+import {
+  PublicAddressCache,
+  PublicAddressIdentity,
+} from "./public-address-cache";
+import type { NetworkAuthoritySnapshot } from "../chains/authority";
+import { LedgerApp, LedgerService } from "../ledger";
+
+export class KeyRingIdentityPublicationAfterCommitError extends Error {
+  readonly committed = true;
+  constructor(readonly generation: number, readonly cause: unknown) {
+    super("Wallet identity committed, but its notification failed");
+  }
+}
+
+type PendingAccountSwitch = {
+  request: AccountSwitchRequest;
+  env: Env;
+  state: "waiting" | "committing" | "committed";
+  assertCurrent: (ownRevision?: number) => void;
+  assertTarget: () => void;
+  resolveTarget: () => Promise<string>;
+  cancel: () => void;
+  complete: () => void;
+  fail: (error: Error) => void;
+};
 
 export class KeyRingService {
+  readonly cardano: CardanoVaultAdapter;
+  readonly publicAddressCache: PublicAddressCache;
   protected _needMigration = false;
   protected _isMigrating = false;
 
-  @observable
-  protected _selectedVaultId: string | undefined = undefined;
+  private accountSwitchResolver?: (
+    chainId: string,
+    vaultIds: string[]
+  ) => Promise<import("../keyring-cosmos/messages").VaultKeyResponses>;
+  private readonly pendingAccountSwitches = new Map<
+    string,
+    PendingAccountSwitch
+  >();
+
+  setAccountSwitchResolver(
+    resolver: NonNullable<KeyRingService["accountSwitchResolver"]>
+  ): void {
+    if (this.accountSwitchResolver)
+      throw new Error("Account resolver already installed");
+    this.accountSwitchResolver = resolver;
+  }
+
+  private revokeWaitingAccountSwitches(): void {
+    for (const pending of this.pendingAccountSwitches.values()) {
+      if (pending.state === "waiting") pending.cancel();
+    }
+  }
+
+  private identityTail: Promise<unknown> = Promise.resolve();
+  @observable private _identityRevision = 0;
+  private readonly identityHandlers = new Set<
+    (event: KeyRingIdentityTransition) => void
+  >();
+
+  get identityRevision(): number {
+    return this._identityRevision;
+  }
+  addIdentityTransitionHandler(
+    handler: (event: KeyRingIdentityTransition) => void
+  ): () => void {
+    this.identityHandlers.add(handler);
+    return () => this.identityHandlers.delete(handler);
+  }
 
   // key: {bech32_prefix}/{hex}
   protected cacheKeySearchHexToBech32 = new Map<string, string>();
@@ -64,37 +150,52 @@ export class KeyRingService {
     protected readonly permissionService: PermissionService,
     protected readonly keyRings: KeyRing[]
   ) {
+    this.cardano = new CardanoVaultAdapter(vaultService, (chainId) => {
+      const registered = chainsService.resolveRegisteredChainFamily(chainId);
+      return registered?.family === "cardano"
+        ? registered.chainInfo.cosmos
+        : undefined;
+    });
+    this.publicAddressCache = new PublicAddressCache(kvStore);
+    vaultService.addSessionTransitionHandler((event) => {
+      this.revokeWaitingAccountSwitches();
+      // Nonfinal deletion revokes restart sessions but retained wallets remain
+      // lawful public-cache owners. The removal callback prunes only that ID.
+      if (event.reason !== "delete")
+        this.publicAddressCache.invalidateSession();
+    });
+    vaultService.addVaultRemovedHandler((_type, vaultId) => {
+      this.publicAddressCache.remove(vaultId);
+    });
+    this.addIdentityTransitionHandler((event) => {
+      if (event.phase === "begin") this.revokeWaitingAccountSwitches();
+    });
     makeObservable(this);
   }
 
   async init(): Promise<void> {
-    const migrated = await this.kvStore.get<boolean>("migration/v1");
-    if (!migrated) {
-      const multiKeyStore = await this.migrations.kvStore.get<
-        Legacy.KeyStore[]
-      >("key-multi-store");
-
-      if (multiKeyStore && multiKeyStore.length > 0) {
-        this._needMigration = true;
-      }
+    if (!this.vaultService.isLocked) await this.cardano.refreshCapabilities();
+    const source = await this.migrations.kvStore.get<unknown>(
+      "key-multi-store"
+    );
+    const selected = await this.migrations.kvStore.get<unknown>("key-store");
+    if (source != null && (!Array.isArray(source) || source.length > 0)) {
+      const wallets = readReleasedWallets(source);
+      releasedSelectionIndex(wallets, selected);
+      this._needMigration =
+        !this.vaultService.persistenceSections.migration.complete;
+      if (
+        this._needMigration &&
+        this.getKeyRingVaults().length &&
+        !Object.keys(this.vaultService.persistenceSections.migration.mapping)
+          .length
+      )
+        throw new Error(
+          "Unverifiable upstream partial migration; preserved for recovery"
+        );
+    } else if (selected != null) {
+      throw new Error("Torn upstream legacy selection; preserved for recovery");
     }
-
-    const selectedVaultId = await this.kvStore.get<string>("selectedVaultId");
-    if (
-      selectedVaultId &&
-      this.vaultService.getVault("keyRing", selectedVaultId)
-    ) {
-      runInAction(() => {
-        this._selectedVaultId = selectedVaultId;
-      });
-    }
-    autorun(() => {
-      if (this._selectedVaultId) {
-        this.kvStore.set<string>("selectedVaultId", this._selectedVaultId);
-      } else {
-        this.kvStore.set<string>("selectedVaultId", null);
-      }
-    });
 
     // service worker가 active 상태가 되는 경우라면
     // 첫번째 autorun에서 analytics는 무시되어야한다.
@@ -136,8 +237,8 @@ export class KeyRingService {
     });
   }
 
-  lockKeyRing(): void {
-    this.vaultService.lock();
+  lockKeyRing(): Promise<void> {
+    return this.vaultService.lock();
   }
 
   async ensureUnlockInteractive(env: Env): Promise<void> {
@@ -168,9 +269,11 @@ export class KeyRingService {
       return;
     }
     await this.vaultService.unlock(password);
+    await this.cardano.refreshCapabilities();
   }
 
   async checkLegacyKeyRingPassword(password: string): Promise<void> {
+    const guard = this.captureLegacyOperationGuard(true);
     if (!this._needMigration) {
       throw new Error("Migration is not needed");
     }
@@ -178,16 +281,27 @@ export class KeyRingService {
     const multiKeyStore = await this.migrations.kvStore.get<Legacy.KeyStore[]>(
       "key-multi-store"
     );
+    guard();
     if (!multiKeyStore || multiKeyStore.length === 0) {
       throw new Error("No key store to migrate");
     }
 
-    // If password is invalid, error will be thrown.
-    await Legacy.Crypto.decrypt(
+    const source = canonical(multiKeyStore);
+    // Derive from a stable snapshot, never from mutable KV object references.
+    const plaintext = await Legacy.Crypto.decrypt(
       this.migrations.commonCrypto,
-      multiKeyStore[0],
+      (JSON.parse(source) as Legacy.KeyStore[])[0],
       password
     );
+    try {
+      guard();
+      const current = await this.migrations.kvStore.get("key-multi-store");
+      guard();
+      if (canonical(current ?? null) !== source)
+        throw new Error("Legacy source changed");
+    } finally {
+      plaintext.fill(0);
+    }
   }
 
   async getLegacyKeyringInfos(): Promise<Legacy.KeyStore[] | undefined> {
@@ -202,13 +316,17 @@ export class KeyRingService {
     index: string,
     password: string
   ): Promise<string> {
-    const multiKeyStore = await this.migrations.kvStore.get<Legacy.KeyStore[]>(
+    const guard = this.captureLegacyOperationGuard(false);
+    const original = await this.migrations.kvStore.get<Legacy.KeyStore[]>(
       "key-multi-store"
     );
+    guard();
 
-    if (!multiKeyStore) {
+    if (!original) {
       throw new Error("No key store");
     }
+    const source = canonical(original);
+    const multiKeyStore = JSON.parse(source) as Legacy.KeyStore[];
 
     const keyIndex = multiKeyStore.findIndex(
       (keyStore) => keyStore.meta?.["__id__"] === index
@@ -218,354 +336,539 @@ export class KeyRingService {
       throw new Error("Key not found");
     }
 
-    return Buffer.from(
-      await Legacy.Crypto.decrypt(
-        this.migrations.commonCrypto,
-        multiKeyStore[keyIndex],
-        password
+    const plaintext = await Legacy.Crypto.decrypt(
+      this.migrations.commonCrypto,
+      multiKeyStore[keyIndex],
+      password
+    );
+    try {
+      guard();
+      const current = await this.migrations.kvStore.get("key-multi-store");
+      guard();
+      if (canonical(current ?? null) !== source)
+        throw new Error("Legacy source changed");
+      return Buffer.from(plaintext).toString();
+    } finally {
+      plaintext.fill(0);
+    }
+  }
+
+  /** Locked-compatible continuation fence; VaultService remains the session owner. */
+  private captureLegacyOperationGuard(requireMigration: boolean): () => void {
+    const epoch = this.vaultService.vaultSessionEpoch;
+    const identity = this.identityRevision;
+    return () => {
+      if (
+        this.vaultService.vaultSessionEpoch !== epoch ||
+        this.identityRevision !== identity ||
+        (requireMigration && !this._needMigration)
       )
-    ).toString();
+        throw new Error("Legacy operation revoked");
+    };
+  }
+
+  /** FIFO identity commands; continuation after rejection cannot resurrect a stale selection. */
+  private identityCommand<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.identityTail.then(operation);
+    this.identityTail = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
+  }
+
+  private transitionSelection(
+    previous: VaultTransitionSections,
+    id: string | null
+  ): VaultTransitionSections {
+    return { ...previous, selectedVaultId: id };
+  }
+
+  @action
+  private async publishIdentity<T>(
+    reason: KeyRingIdentityTransition["reason"],
+    operation: () => Promise<T>
+  ): Promise<T> {
+    const revision = ++this._identityRevision;
+    const notify = (phase: KeyRingIdentityTransition["phase"]) => {
+      const event: KeyRingIdentityTransition = {
+        reason,
+        phase,
+        revision,
+        generation: this.vaultService.persistenceGeneration,
+        selectedVaultId: this.vaultService.persistenceSections.selectedVaultId,
+      };
+      for (const handler of Array.from(this.identityHandlers)) handler(event);
+    };
+    // Lifecycle subscribers synchronously revoke before the first command await.
+    notify("begin");
+    let failed = false;
+    let completed = false;
+    let knownCommitted = false;
+    try {
+      const result = await operation();
+      completed = true;
+      return result;
+    } catch (error) {
+      failed = true;
+      knownCommitted =
+        error instanceof VaultOperationRevokedAfterCommitError ||
+        error instanceof VaultRemovalCallbacksAfterCommitError;
+      throw error;
+    } finally {
+      const committed = completed || knownCommitted;
+      try {
+        notify(committed ? "committed" : "failed");
+        if (committed)
+          this.interactionService.dispatchEvent(
+            WEBPAGE_PORT,
+            "keystore-changed",
+            {}
+          );
+      } catch (error) {
+        // Preserve an original typed post-commit outcome; notification failure cannot imply rollback.
+        if (!failed && committed)
+          throw new KeyRingIdentityPublicationAfterCommitError(
+            this.vaultService.persistenceGeneration,
+            error
+          );
+        console.warn("Wallet identity notification failed", error);
+      }
+    }
   }
 
   protected async migrate(password: string): Promise<void> {
-    if (!this._needMigration) {
-      throw new Error("Migration is not needed");
-    }
-
-    if (this._isMigrating) {
-      throw new Error("Migration is already in progress");
-    }
-
-    if (this.vaultService.isSignedUp && this.vaultService.isLocked) {
-      await this.vaultService.unlock(password);
-    }
-
+    if (!this._needMigration) throw new Error("Migration is not needed");
+    if (this._isMigrating) throw new Error("Migration is already in progress");
+    const entryGuard = this.captureLegacyOperationGuard(true);
     this._isMigrating = true;
-
     try {
-      const legacySelectedKeyStore =
-        await this.migrations.kvStore.get<Legacy.KeyStore>("key-store");
-      const multiKeyStore = await this.migrations.kvStore.get<
-        Legacy.KeyStore[]
-      >("key-multi-store");
-
-      let selectingVaultId: string | undefined = undefined;
-      if (!multiKeyStore || multiKeyStore.length === 0) {
-        throw new Error("No key store to migrate");
-      }
-
-      const disabledChainIdentifierMap = new Map<string, boolean>();
-      for (const chainIdentifier of await this.migrations.getDisabledChainIdentifiers()) {
-        if (!this.chainsService.hasChainInfo(chainIdentifier)) {
-          continue;
-        }
-
-        const identifier = ChainIdHelper.parse(chainIdentifier).identifier;
-        disabledChainIdentifierMap.set(identifier, true);
-      }
-
-      const checkChainDisabled = (chainId: string) => {
-        if (disabledChainIdentifierMap.size === 0) {
-          return false;
-        }
-        return (
-          disabledChainIdentifierMap.get(
-            ChainIdHelper.parse(chainId).identifier
-          ) === true
+      await this.identityCommand(async () => {
+        entryGuard();
+        const source = await this.migrations.kvStore.get<unknown>(
+          "key-multi-store"
         );
-      };
-
-      for (const keyStore of multiKeyStore) {
-        const keyStoreId = keyStore.meta?.["__id__"];
-        if (keyStoreId) {
-          const migrated = await this.kvStore.get<boolean>(
-            "migration/v1/keyStore/" + keyStoreId
+        entryGuard();
+        // Validate before cloning so malformed released sources keep their errors.
+        readReleasedWallets(source);
+        const sourceSnapshot = canonical(source);
+        const wallets = readReleasedWallets(JSON.parse(sourceSnapshot));
+        const selected = await this.migrations.kvStore.get<unknown>(
+          "key-store"
+        );
+        entryGuard();
+        const selectedSnapshot = canonical(selected ?? null);
+        const selectedIndex = releasedSelectionIndex(wallets, selected);
+        const disabledSource =
+          await this.migrations.getDisabledChainIdentifiers();
+        entryGuard();
+        if (
+          !Array.isArray(disabledSource) ||
+          disabledSource.some((id) => typeof id !== "string")
+        )
+          throw new Error(
+            "Malformed upstream disabled networks; preserved for recovery"
           );
-          if (migrated) {
-            continue;
-          }
-        }
-
-        if (keyStore.type === "mnemonic") {
-          // If password is invalid, error will be thrown.
-          const mnemonic = Buffer.from(
-            await Legacy.Crypto.decrypt(
-              this.migrations.commonCrypto,
-              keyStore,
-              password
-            )
-          ).toString();
-          const vaultId = await this.createMnemonicKeyRing(
-            mnemonic,
-            keyStore.bip44HDPath ?? {
-              account: 0,
-              change: 0,
-              addressIndex: 0,
-            },
-            keyStore.meta?.["name"] ?? "Keplr Account",
-            password
+        const disabled = [...disabledSource];
+        const disabledSnapshot = canonical(disabled);
+        const revalidateSource = async (guard: () => void) => {
+          guard();
+          const currentSource = await this.migrations.kvStore.get(
+            "key-multi-store"
           );
-          if (keyStore.coinTypeForChain) {
-            for (const chainInfo of this.chainsService.getChainInfos()) {
-              const coinType =
-                keyStore.coinTypeForChain[
-                  ChainIdHelper.parse(chainInfo.chainId).identifier
-                ];
-              if (
-                coinType != null &&
-                this.needKeyCoinTypeFinalize(vaultId, chainInfo.chainId)
-              ) {
-                if (
-                  chainInfo.bip44.coinType === coinType ||
-                  (chainInfo.alternativeBIP44s ?? []).find(
-                    (path) => path.coinType === coinType
-                  )
-                ) {
-                  this.finalizeKeyCoinType(
-                    vaultId,
-                    chainInfo.chainId,
-                    coinType
-                  );
-                } else {
-                  // Add some info for handling further debugging or migration.
-                  const prev =
-                    (await this.kvStore.get<
-                      {
-                        chainId: string;
-                        coinType: number;
-                      }[]
-                    >("__migrate_skip_coin_type")) || [];
-                  prev.push({
-                    chainId: chainInfo.chainId,
-                    coinType,
-                  });
-                  await this.kvStore.set<
-                    {
-                      chainId: string;
-                      coinType: number;
-                    }[]
-                  >("__migrate_skip_coin_type", prev);
-                }
-              }
-            }
-          }
-
-          for (const chainInfo of this.chainsService.getChainInfos()) {
-            if (checkChainDisabled(chainInfo.chainId)) {
-              continue;
-            }
-
-            if (!this.needKeyCoinTypeFinalize(vaultId, chainInfo.chainId)) {
-              this.migrations.chainsUIService.enableChain(
-                vaultId,
-                chainInfo.chainId
-              );
-            }
-          }
-
+          guard();
+          const currentSelected = await this.migrations.kvStore.get(
+            "key-store"
+          );
+          guard();
+          const currentDisabled =
+            await this.migrations.getDisabledChainIdentifiers();
+          guard();
           if (
-            keyStore.meta?.["__id__"] ===
-            legacySelectedKeyStore?.meta?.["__id__"]
-          ) {
-            selectingVaultId = vaultId;
-          }
-        } else if (keyStore.type === "privateKey") {
-          // If password is invalid, error will be thrown.
-          const privateKey = Buffer.from(
-            Buffer.from(
-              await Legacy.Crypto.decrypt(
-                this.migrations.commonCrypto,
-                keyStore,
-                password
-              )
-            ).toString(),
-            "hex"
-          );
-          const meta: PlainObject = {};
-          if (keyStore.meta?.["email"]) {
-            const socialType = keyStore.meta["socialType"] || "google";
-            meta["web3Auth"] = {
-              email: keyStore.meta["email"],
-              type: socialType,
-            };
-          }
-          const vaultId = await this.createPrivateKeyKeyRing(
-            privateKey,
-            meta,
-            keyStore.meta?.["name"] ?? "Keplr Account",
-            password
-          );
-
-          for (const chainInfo of this.chainsService.getChainInfos()) {
-            if (checkChainDisabled(chainInfo.chainId)) {
-              continue;
-            }
-
-            this.migrations.chainsUIService.enableChain(
-              vaultId,
-              chainInfo.chainId
+            canonical(currentSource ?? null) !== sourceSnapshot ||
+            canonical(currentSelected ?? null) !== selectedSnapshot ||
+            canonical(currentDisabled) !== disabledSnapshot
+          )
+            throw new Error(
+              "Upstream migration source changed; preserved for recovery"
             );
-          }
-
-          if (
-            keyStore.meta?.["__id__"] ===
-            legacySelectedKeyStore?.meta?.["__id__"]
-          ) {
-            selectingVaultId = vaultId;
-          }
-        } else if (keyStore.type === "ledger") {
-          // Attempt to decode the ciphertext as a JSON public key map. If that fails,
-          // try decoding as a single public key hex.
-          const cipherText = await Legacy.Crypto.decrypt(
+        };
+        const sourceHash = persistenceHash({
+          wallets,
+          selected: selected ?? null,
+          disabled,
+        });
+        const keys = wallets.map(
+          (wallet, index) =>
+            `released/${sourceHash}/${index}/${releasedFingerprint(wallet)}`
+        );
+        const old = this.vaultService.persistenceSections.migration;
+        if (old.complete) {
+          this._needMigration = false;
+          return;
+        }
+        if (this.getKeyRingVaults().length || Object.keys(old.mapping).length)
+          throw new Error(
+            "Unverifiable upstream partial migration; preserved for recovery"
+          );
+        const entries: { insensitive: PlainObject; sensitive: PlainObject }[] =
+          [];
+        const enabled: string[][] = [];
+        for (const wallet of wallets) {
+          entryGuard();
+          const plaintext = await Legacy.Crypto.decrypt(
             this.migrations.commonCrypto,
-            keyStore,
+            wallet,
             password
           );
-
-          let isObj = false;
+          let text: string;
           try {
-            isObj =
-              Buffer.from(Buffer.from(cipherText).toString(), "hex")
-                .toString("hex")
-                .toLowerCase() !==
-              Buffer.from(cipherText).toString().toLowerCase();
-          } catch {
-            isObj = true;
+            entryGuard();
+            text = Buffer.from(plaintext).toString();
+          } finally {
+            plaintext.fill(0);
           }
-
-          if (isObj) {
-            const encodedPubkeys = JSON.parse(
-              Buffer.from(cipherText).toString()
-            );
-            if (encodedPubkeys["cosmos"]) {
-              const pubKey = Buffer.from(
-                encodedPubkeys["cosmos"] as string,
-                "hex"
-              );
-              const vaultId = await this.createLedgerKeyRing(
-                pubKey,
-                keyStore.meta?.["__ledger__cosmos_app_like__"] === "Terra"
-                  ? "Terra"
-                  : "Cosmos",
-                keyStore.bip44HDPath ?? {
-                  account: 0,
-                  change: 0,
-                  addressIndex: 0,
-                },
-                keyStore.meta?.["name"] ?? "Keplr Account",
-                password
-              );
-
-              let hasEthereum = false;
-              if (encodedPubkeys["ethereum"]) {
-                const pubKey = Buffer.from(
-                  encodedPubkeys["ethereum"] as string,
-                  "hex"
-                );
-                this.appendLedgerKeyRing(vaultId, pubKey, "Ethereum");
-
-                hasEthereum = true;
-              }
-
-              for (const chainInfo of this.chainsService.getChainInfos()) {
-                if (checkChainDisabled(chainInfo.chainId)) {
-                  continue;
-                }
-
-                if (KeyRingService.isEthermintLike(chainInfo) && !hasEthereum) {
-                  continue;
-                }
-
-                this.migrations.chainsUIService.enableChain(
-                  vaultId,
-                  chainInfo.chainId
-                );
-              }
-
-              if (
-                keyStore.meta?.["__id__"] ===
-                legacySelectedKeyStore?.meta?.["__id__"]
-              ) {
-                selectingVaultId = vaultId;
-              }
+          const path = wallet.bip44HDPath ?? {
+            account: 0,
+            change: 0,
+            addressIndex: 0,
+          };
+          KeyRingService.validateBIP44Path(path);
+          let type: string;
+          let data: { insensitive: PlainObject; sensitive: PlainObject };
+          const meta: PlainObject = {};
+          if (wallet.type === undefined || wallet.type === "mnemonic") {
+            type = "mnemonic";
+            data = await this.getKeyRing(type).createKeyRingVault(text, path);
+            entryGuard();
+            // Keep valid overrides for networks absent from the current registry, too.
+            for (const [identifier, coin] of Object.entries(
+              wallet.coinTypeForChain ?? {}
+            ))
+              data.insensitive[`keyRing-${identifier}-coinType`] = coin;
+            for (const chain of this.chainsService.getChainInfos()) {
+              const identifier = ChainIdHelper.parse(chain.chainId).identifier;
+              const override = wallet.coinTypeForChain?.[identifier];
+              if (override != null) {
+                if (
+                  !Number.isSafeInteger(override) ||
+                  override < 0 ||
+                  (chain.bip44.coinType !== override &&
+                    !(chain.alternativeBIP44s ?? []).some(
+                      (item) => item.coinType === override
+                    ))
+                )
+                  throw new Error(
+                    "Unsupported upstream coin override; preserved for recovery"
+                  );
+                data.insensitive[`keyRing-${identifier}-coinType`] = override;
+              } else if (!(chain.alternativeBIP44s ?? []).length)
+                data.insensitive[`keyRing-${identifier}-coinType`] =
+                  chain.bip44.coinType;
             }
+          } else if (wallet.type === "privateKey") {
+            type = "private-key";
+            if (!isHex(text, 32))
+              throw new Error(
+                "Invalid upstream private key; preserved for recovery"
+              );
+            data = await this.getKeyRing(type).createKeyRingVault(
+              Buffer.from(text, "hex")
+            );
+            entryGuard();
+            if (wallet.meta?.["email"])
+              meta["web3Auth"] = {
+                email: wallet.meta["email"],
+                type: wallet.meta["socialType"] || "google",
+              };
           } else {
-            // Decode as bytes (Legacy representation)
-            const pubKey = Buffer.from(
-              Buffer.from(cipherText).toString(),
-              "hex"
-            );
-            const vaultId = await this.createLedgerKeyRing(
-              pubKey,
-              "Cosmos",
-              keyStore.bip44HDPath ?? {
-                account: 0,
-                change: 0,
-                addressIndex: 0,
-              },
-              keyStore.meta?.["name"] ?? "Keplr Account",
-              password
-            );
-
-            for (const chainInfo of this.chainsService.getChainInfos()) {
-              if (checkChainDisabled(chainInfo.chainId)) {
-                continue;
-              }
-
-              if (KeyRingService.isEthermintLike(chainInfo)) {
-                continue;
-              }
-
-              this.migrations.chainsUIService.enableChain(
-                vaultId,
-                chainInfo.chainId
-              );
+            type = "ledger";
+            let pubkeys: Record<string, string>;
+            if (isHex(text)) pubkeys = { cosmos: text };
+            else {
+              pubkeys = JSON.parse(text);
+              if (
+                !pubkeys ||
+                typeof pubkeys !== "object" ||
+                Array.isArray(pubkeys) ||
+                !pubkeys["cosmos"] ||
+                Object.keys(pubkeys).some(
+                  (key) => !["cosmos", "ethereum"].includes(key)
+                )
+              )
+                throw new Error(
+                  "Unknown upstream Ledger payload; preserved for recovery"
+                );
             }
-
-            if (
-              keyStore.meta?.["__id__"] ===
-              legacySelectedKeyStore?.meta?.["__id__"]
-            ) {
-              selectingVaultId = vaultId;
+            for (const key of Object.values(pubkeys)) {
+              if (!isHex(key))
+                throw new Error(
+                  "Invalid upstream Ledger public key; preserved for recovery"
+                );
+              new PubKeySecp256k1(Buffer.from(key, "hex"));
             }
+            const app =
+              wallet.meta?.["__ledger__cosmos_app_like__"] === "Terra"
+                ? "Terra"
+                : "Cosmos";
+            data = await this.getKeyRing(type).createKeyRingVault(
+              Buffer.from(pubkeys["cosmos"], "hex"),
+              app,
+              path
+            );
+            entryGuard();
+            if (pubkeys["ethereum"])
+              data.insensitive["Ethereum"] = { pubKey: pubkeys["ethereum"] };
           }
-        } else {
-          console.log("Unknown key store type", keyStore.type);
+          entryGuard();
+          entries.push({
+            insensitive: {
+              ...data.insensitive,
+              keyRingType: type,
+              cardano: cardanoMetadata(type, data.sensitive),
+              keyRingName: wallet.meta?.["name"] ?? "Keplr Account",
+              keyRingMeta: meta,
+            },
+            sensitive: data.sensitive,
+          });
+          enabled.push(
+            this.chainsService
+              .getChainInfos()
+              .filter((chain) => {
+                const identifier = ChainIdHelper.parse(
+                  chain.chainId
+                ).identifier;
+                if (disabled.includes(identifier)) return false;
+                if (type === "mnemonic")
+                  return (
+                    data.insensitive[`keyRing-${identifier}-coinType`] != null
+                  );
+                return (
+                  type !== "ledger" ||
+                  !KeyRingService.isEthermintLike(chain) ||
+                  data.insensitive["Ethereum"] != null
+                );
+              })
+              .map((chain) => ChainIdHelper.parse(chain.chainId).identifier)
+          );
         }
-
-        if (keyStoreId) {
-          await this.kvStore.set("migration/v1/keyStore/" + keyStoreId, true);
+        // Validate/decrypt the whole source before even signup. Original slots and boolean markers remain untouched.
+        await revalidateSource(entryGuard);
+        entryGuard();
+        if (this.vaultService.isSignedUp) {
+          if (this.vaultService.isLocked)
+            await this.vaultService.unlock(password);
+          else {
+            await this.vaultService.checkUserPassword(password);
+            entryGuard();
+          }
+        } else await this.vaultService.signUp(password);
+        // A lawful signup/unlock advances the epoch itself. Its own commit guards
+        // cover that transition; subsequent awaits use the resulting vault guard.
+        const vaultGuard = this.vaultService.captureOperationGuard();
+        const sessionGuard = this.captureLegacyOperationGuard(true);
+        const guard = () => {
+          vaultGuard();
+          sessionGuard();
+        };
+        await revalidateSource(guard);
+        guard();
+        try {
+          await this.publishIdentity("migration", () =>
+            this.vaultService.addVaults("keyRing", entries, (previous, ids) => {
+              if (
+                previous.migration.complete ||
+                Object.keys(previous.migration.mapping).length
+              )
+                throw new Error("Migration identity changed");
+              return this.transitionSelection(
+                {
+                  ...previous,
+                  migration: {
+                    version: 1,
+                    complete: true,
+                    mapping: Object.fromEntries(
+                      keys.map((key, index) => [key, ids[index]])
+                    ),
+                  },
+                  enabledChains: {
+                    ...previous.enabledChains,
+                    ...Object.fromEntries(
+                      ids.map((id, index) => [id, enabled[index]])
+                    ),
+                  },
+                },
+                ids[selectedIndex]
+              );
+            })
+          );
+        } finally {
+          if (this.vaultService.persistenceSections.migration.complete)
+            this._needMigration = false;
         }
-      }
-
-      if (
-        selectingVaultId &&
-        this.vaultService.getVault("keyRing", selectingVaultId)
-      ) {
-        this.selectKeyRing(selectingVaultId);
-      }
-
-      await this.kvStore.set("migration/v1", true);
-      this._needMigration = false;
+      });
     } finally {
-      // Set the flag to false even if the migration is failed.
       this._isMigrating = false;
     }
   }
 
-  @action
-  selectKeyRing(vaultId: string): void {
-    if (this.vaultService.isLocked) {
-      throw new Error("KeyRing is locked");
-    }
+  private compatibleFallback(
+    chainId: string,
+    vaultId: string
+  ): string | undefined {
+    return this.compatibleFallbackForCapability(
+      chainId,
+      this.cardano.capability(vaultId)
+    );
+  }
 
-    if (!this.vaultService.getVault("keyRing", vaultId)) {
-      throw new Error("Unknown vault");
-    }
+  private compatibleFallbackForCapability(
+    chainId: string,
+    capability: unknown
+  ): string | undefined {
+    if (
+      this.chainsService.resolveRegisteredChainFamily(chainId)?.family !==
+        "cardano" ||
+      capability !== "unsupported"
+    )
+      return;
+    const candidates = this.chainsService
+      .getModularChainInfos()
+      .filter(
+        (info) =>
+          this.chainsService.resolveRegisteredChainFamily(info.chainId)
+            ?.family === "cosmos"
+      );
+    const fallback =
+      candidates.find((info) => info.chainId === PREFERRED_DEFAULT_CHAIN_ID) ??
+      candidates[0];
+    if (!fallback) throw new Error("No compatible registered network");
+    return fallback.chainId;
+  }
 
-    this._selectedVaultId = vaultId;
+  selectKeyRing(vaultId: string): Promise<void> {
+    return this.identityCommand(() =>
+      this.publishIdentity("select", async () => {
+        if (this._needMigration) throw new Error("Migration is required");
+        if (this.vaultService.isLocked) throw new Error("KeyRing is locked");
+        const targetGuard = this.capturePublicKeyRead(vaultId);
+        const revision = this.identityRevision;
+        const session = this.vaultService.vaultSessionEpoch;
+        const owner = this.vaultService.persistenceSections.selectedVaultId;
+        const assertOwner = () => {
+          targetGuard();
+          if (
+            this.identityRevision !== revision ||
+            this.vaultService.vaultSessionEpoch !== session ||
+            this.vaultService.persistenceSections.selectedVaultId !== owner
+          )
+            throw new Error("Wallet selection revoked");
+        };
+        const projection = await this.chainsService.getNetworkProjection();
+        assertOwner();
+        const original = projection.selection;
+        const fallback = this.compatibleFallback(original.chainId, vaultId);
+        let staged: typeof original | undefined;
+        try {
+          if (fallback) {
+            const ack = await this.chainsService.selectChainIfCurrentWithAck(
+              fallback,
+              original,
+              assertOwner
+            );
+            if (!ack)
+              throw new Error("Network changed before wallet selection");
+            staged = ack;
+            assertOwner();
+          }
+          await this.chainsService.withNetworkSnapshot(
+            staged ?? original,
+            async () => {
+              assertOwner();
+              if (
+                fallback &&
+                this.chainsService.resolveRegisteredChainFamily(fallback)
+                  ?.family !== "cosmos"
+              )
+                throw new Error("Compatible network registration changed");
+              await this.vaultService.updatePersistenceSections((previous) => {
+                assertOwner();
+                return this.transitionSelection(previous, vaultId);
+              });
+            }
+          );
+        } catch (error) {
+          const uncertain =
+            error instanceof RecoveryRequiredError ||
+            error instanceof VaultOperationRevokedAfterCommitError ||
+            error instanceof VaultRemovalCallbacksAfterCommitError;
+          if (staged && !uncertain) {
+            // No same-ID/ABA rollback: both owners must still be this transaction.
+            try {
+              assertOwner();
+              await this.chainsService.selectChainIfCurrentWithAck(
+                original.chainId,
+                staged,
+                assertOwner
+              );
+            } catch {
+              /* Preserve the original failure; later authority is never overwritten. */
+            }
+          }
+          throw error;
+        }
+      })
+    );
+  }
 
-    this.interactionService.dispatchEvent(WEBPAGE_PORT, "keystore-changed", {});
+  ensureCompatibleAccountNetwork(
+    vaultId: string,
+    chainId: string,
+    networkRevision: number
+  ): Promise<void> {
+    return this.identityCommand(async () => {
+      if (
+        this.vaultService.persistenceSections.selectedVaultId !== vaultId ||
+        this.keyRingStatus !== "unlocked"
+      )
+        throw new Error("Compatible network repair owner changed");
+      const guard = this.capturePublicKeyRead(vaultId);
+      const session = this.vaultService.vaultSessionEpoch;
+      const current = (await this.chainsService.getNetworkProjection())
+        .selection;
+      guard();
+      if (
+        this.vaultService.vaultSessionEpoch !== session ||
+        this.vaultService.persistenceSections.selectedVaultId !== vaultId ||
+        current.chainId !== chainId ||
+        current.revision !== networkRevision
+      )
+        throw new Error("Compatible network repair became obsolete");
+      const fallback = this.compatibleFallback(chainId, vaultId);
+      if (!fallback) return;
+      guard();
+      if (this.vaultService.vaultSessionEpoch !== session)
+        throw new Error("Compatible network repair revoked");
+      const assertOwner = () => {
+        guard();
+        if (
+          this.vaultService.vaultSessionEpoch !== session ||
+          this.vaultService.persistenceSections.selectedVaultId !== vaultId
+        )
+          throw new Error("Compatible network repair revoked");
+        if (
+          this.chainsService.resolveRegisteredChainFamily(fallback)?.family !==
+          "cosmos"
+        )
+          throw new Error("Compatible network registration changed");
+      };
+      const ack = await this.chainsService.selectChainIfCurrentWithAck(
+        fallback,
+        { chainId, revision: networkRevision },
+        assertOwner
+      );
+      if (!ack) throw new Error("Compatible network repair became obsolete");
+    });
   }
 
   get keyRingStatus(): KeyRingStatus {
@@ -595,10 +898,72 @@ export class KeyRingService {
         id: vault.id,
         name: vault.insensitive["keyRingName"] as string,
         type: vault.insensitive["keyRingType"] as string,
-        isSelected: this._selectedVaultId === vault.id,
+        isSelected: this.selectedVaultId === vault.id,
         insensitive: vault.insensitive,
       };
     });
+  }
+
+  publicAddressIdentity(
+    vaultId: string,
+    chainId: string
+  ): PublicAddressIdentity {
+    const info = this.getKeyInfo(vaultId);
+    if (!info) throw new Error("Unknown wallet");
+    const path = info.insensitive["bip44Path"];
+    const account = path && typeof path === "object" ? path["account"] : 0;
+    if (
+      typeof account !== "number" ||
+      !Number.isSafeInteger(account) ||
+      account < 0
+    ) {
+      throw new Error("Invalid public account identity");
+    }
+    const metadata = info.insensitive["cardano"];
+    const capability =
+      metadata && typeof metadata === "object"
+        ? metadata["capability"]
+        : "unknown";
+    return {
+      vaultId,
+      chainId,
+      account,
+      derivationVersion: 1,
+      keyType: info.type,
+      capability: typeof capability === "string" ? capability : "unknown",
+    };
+  }
+
+  /** Captures public read authority without exposing session or encrypted material. */
+  capturePublicKeyRead(vaultId: string): () => void {
+    const sessionGuard = this.vaultService.captureOperationGuard();
+    const vault = this.vaultService.getVault("keyRing", vaultId);
+    if (!vault) throw new Error("Unknown wallet");
+    const identity = JSON.stringify(vault);
+    return () => {
+      sessionGuard();
+      const current = this.vaultService.getVault("keyRing", vaultId);
+      if (!current || JSON.stringify(current) !== identity) {
+        throw new Error("Public key read revoked");
+      }
+    };
+  }
+
+  /**
+   * Captures the authority a signing request was prepared under: the VaultService
+   * session guard plus this key ring's identity revision. VaultService stays the
+   * session owner; the revision fences the owning wallet. Any session transition
+   * (lock/unlock, restart, delete) or owner change (switch, switch back to the
+   * original wallet) revokes the captured authority, even when the final
+   * projection looks identical to the one the request started with.
+   */
+  captureSignRequestAuthority(): () => void {
+    const sessionGuard = this.vaultService.captureOperationGuard();
+    const revision = this.identityRevision;
+    return () => {
+      sessionGuard();
+      if (this.identityRevision !== revision) throw new Error("wallet_changed");
+    };
   }
 
   getKeyInfo(vaultId: string): KeyInfo | undefined {
@@ -610,12 +975,9 @@ export class KeyRingService {
   // try to return first id for key rings.
   // If key rings are empty, throw an error.
   get selectedVaultId(): string {
-    if (
-      this._selectedVaultId &&
-      this.vaultService.getVault("keyRing", this._selectedVaultId)
-    ) {
-      return this._selectedVaultId;
-    }
+    const selected = this.vaultService.persistenceSections.selectedVaultId;
+    if (selected && this.vaultService.getVault("keyRing", selected))
+      return selected;
     const vaults = this.vaultService.getVaults("keyRing");
     if (vaults.length === 0) {
       throw new Error("Key ring is empty");
@@ -623,17 +985,25 @@ export class KeyRingService {
     return vaults[0].id;
   }
 
-  finalizeKeyCoinType(
+  private requireNonCardanoChain(chainId: string): ModularChainInfo {
+    const registered = this.chainsService.resolveRegisteredChainFamily(chainId);
+    if (!registered)
+      throw new Error("Unregistered or unsupported chain family");
+    if (registered.family === "cardano")
+      throw new Error("Cardano does not support secp key operations");
+    return registered.chainInfo;
+  }
+
+  async finalizeKeyCoinType(
     vaultId: string,
     chainId: string,
     coinType: number
-  ): void {
+  ): Promise<void> {
     if (this.vaultService.isLocked) {
       throw new Error("KeyRing is locked");
     }
 
-    const modularChainInfo =
-      this.chainsService.getModularChainInfoOrThrow(chainId);
+    const modularChainInfo = this.requireNonCardanoChain(chainId);
 
     if ("cosmos" in modularChainInfo) {
       const chainInfo = modularChainInfo.cosmos;
@@ -680,12 +1050,24 @@ export class KeyRingService {
       throw new Error("Coin type is already finalized");
     }
 
-    this.vaultService.setAndMergeInsensitiveToVault("keyRing", vaultId, {
-      [coinTypeTag]: coinType,
-    });
+    await this.vaultService.patchInsensitiveToVault(
+      "keyRing",
+      vaultId,
+      (latest) => {
+        if (
+          latest["keyRingType"] !== "mnemonic" &&
+          latest["keyRingType"] !== "keystone"
+        )
+          throw new Error("Key is not needed to be finalized");
+        if (latest[coinTypeTag] !== undefined)
+          throw new Error("Coin type is already finalized");
+        return { ...latest, [coinTypeTag]: coinType };
+      }
+    );
   }
 
   needKeyCoinTypeFinalize(vaultId: string, chainId: string): boolean {
+    this.requireNonCardanoChain(chainId);
     if (this.vaultService.isLocked) {
       throw new Error("KeyRing is locked");
     }
@@ -709,6 +1091,112 @@ export class KeyRingService {
     return vault.insensitive[coinTypeTag] == null;
   }
 
+  private addKeyRingVault(
+    insensitive: PlainObject,
+    sensitive: PlainObject,
+    guard: () => void
+  ): Promise<string> {
+    return this.identityCommand(() =>
+      this.publishIdentity("create", async () => {
+        if (this._needMigration) throw new Error("Migration is required");
+        guard();
+        const metadata = cardanoMetadata(
+          String(insensitive["keyRingType"]),
+          sensitive
+        );
+        const revision = this.identityRevision;
+        const session = this.vaultService.vaultSessionEpoch;
+        const owner = this.vaultService.persistenceSections.selectedVaultId;
+        const assertOwner = () => {
+          guard();
+          if (
+            this.identityRevision !== revision ||
+            this.vaultService.vaultSessionEpoch !== session ||
+            this.vaultService.persistenceSections.selectedVaultId !== owner
+          )
+            throw new Error("Imported wallet selection revoked");
+        };
+        const original = (await this.chainsService.getNetworkProjection())
+          .selection;
+        assertOwner();
+        const fallback = this.compatibleFallbackForCapability(
+          original.chainId,
+          metadata["capability"]
+        );
+        let staged: typeof original | undefined;
+        try {
+          if (fallback) {
+            const ack = await this.chainsService.selectChainIfCurrentWithAck(
+              fallback,
+              original,
+              assertOwner
+            );
+            if (!ack)
+              throw new Error(
+                "Network changed before imported wallet selection"
+              );
+            staged = ack;
+            assertOwner();
+          }
+          return await this.chainsService.withNetworkSnapshot(
+            staged ?? original,
+            async () => {
+              assertOwner();
+              if (
+                fallback &&
+                this.chainsService.resolveRegisteredChainFamily(fallback)
+                  ?.family !== "cosmos"
+              )
+                throw new Error("Compatible network registration changed");
+              return this.vaultService.addVault(
+                "keyRing",
+                { ...insensitive, cardano: metadata },
+                sensitive,
+                (previous, id) => {
+                  assertOwner();
+                  return this.transitionSelection(
+                    {
+                      ...previous,
+                      enabledChains: {
+                        ...previous.enabledChains,
+                        [id]: this.chainsService
+                          .getChainInfos()
+                          .filter((chain) => !chain.hideInUI)
+                          .map(
+                            (chain) =>
+                              ChainIdHelper.parse(chain.chainId).identifier
+                          ),
+                      },
+                    },
+                    id
+                  );
+                }
+              );
+            }
+          );
+        } catch (error) {
+          const uncertain =
+            error instanceof RecoveryRequiredError ||
+            error instanceof VaultOperationRevokedAfterCommitError ||
+            error instanceof VaultRemovalCallbacksAfterCommitError;
+          if (staged && !uncertain) {
+            try {
+              assertOwner();
+              await this.chainsService.selectChainIfCurrentWithAck(
+                original.chainId,
+                staged,
+                assertOwner
+              );
+            } catch {
+              /* Later authority or an unknown outcome never permits stale restoration. */
+            }
+          }
+          throw error;
+        }
+      })
+    );
+  }
+
   async createMnemonicKeyRing(
     mnemonic: string,
     bip44Path: BIP44HDPath,
@@ -727,6 +1215,7 @@ export class KeyRingService {
     KeyRingService.validateBIP44Path(bip44Path);
 
     const keyRing = this.getKeyRing("mnemonic");
+    const operationGuard = this.vaultService.captureOperationGuard();
     const vaultData = await keyRing.createKeyRingVault(mnemonic, bip44Path);
     // Finalize coin type if only one coin type exists.
     const coinTypes: Record<string, number | undefined> = {};
@@ -743,23 +1232,18 @@ export class KeyRingService {
       }
     }
 
-    const id = this.vaultService.addVault(
-      "keyRing",
+    operationGuard();
+    const id = await this.addKeyRingVault(
       {
         ...vaultData.insensitive,
         ...coinTypes,
         keyRingName: name,
         keyRingType: keyRing.supportedKeyRingType(),
-        keyRingMeta: meta,
+        keyRingMeta: meta ?? {},
       },
-      vaultData.sensitive
+      vaultData.sensitive,
+      operationGuard
     );
-
-    runInAction(() => {
-      this._selectedVaultId = id;
-    });
-
-    this.interactionService.dispatchEvent(WEBPAGE_PORT, "keystore-changed", {});
 
     return id;
   }
@@ -783,24 +1267,20 @@ export class KeyRingService {
     KeyRingService.validateBIP44Path(bip44Path);
 
     const keyRing = this.getKeyRing("ledger");
+    const operationGuard = this.vaultService.captureOperationGuard();
     const vaultData = await keyRing.createKeyRingVault(pubKey, app, bip44Path);
 
-    const id = this.vaultService.addVault(
-      "keyRing",
+    operationGuard();
+    const id = await this.addKeyRingVault(
       {
         ...vaultData.insensitive,
         keyRingName: name,
         keyRingType: keyRing.supportedKeyRingType(),
-        keyRingMeta: meta,
+        keyRingMeta: meta ?? {},
       },
-      vaultData.sensitive
+      vaultData.sensitive,
+      operationGuard
     );
-
-    runInAction(() => {
-      this._selectedVaultId = id;
-    });
-
-    this.interactionService.dispatchEvent(WEBPAGE_PORT, "keystore-changed", {});
 
     return id;
   }
@@ -824,6 +1304,7 @@ export class KeyRingService {
     });
 
     const keyRing = this.getKeyRing("keystone");
+    const operationGuard = this.vaultService.captureOperationGuard();
     const vaultData = await keyRing.createKeyRingVault(multiAccounts);
 
     // Finalize coin type if only one coin type exists.
@@ -841,22 +1322,17 @@ export class KeyRingService {
       }
     }
 
-    const id = this.vaultService.addVault(
-      "keyRing",
+    operationGuard();
+    const id = await this.addKeyRingVault(
       {
         ...vaultData.insensitive,
         ...coinTypes,
         keyRingName: name,
         keyRingType: keyRing.supportedKeyRingType(),
       },
-      vaultData.sensitive
+      vaultData.sensitive,
+      operationGuard
     );
-
-    runInAction(() => {
-      this._selectedVaultId = id;
-    });
-
-    this.interactionService.dispatchEvent(WEBPAGE_PORT, "keystore-changed", {});
 
     return id;
   }
@@ -876,29 +1352,117 @@ export class KeyRingService {
     }
 
     const keyRing = this.getKeyRing("private-key");
+    const operationGuard = this.vaultService.captureOperationGuard();
     const vaultData = await keyRing.createKeyRingVault(privateKey);
 
-    const id = this.vaultService.addVault(
-      "keyRing",
+    operationGuard();
+    const id = await this.addKeyRingVault(
       {
         ...vaultData.insensitive,
         keyRingName: name,
         keyRingType: keyRing.supportedKeyRingType(),
-        keyRingMeta: meta,
+        keyRingMeta: meta ?? {},
       },
-      vaultData.sensitive
+      vaultData.sensitive,
+      operationGuard
     );
-
-    runInAction(() => {
-      this._selectedVaultId = id;
-    });
-
-    this.interactionService.dispatchEvent(WEBPAGE_PORT, "keystore-changed", {});
 
     return id;
   }
 
-  appendLedgerKeyRing(id: string, pubKey: Uint8Array, app: string) {
+  async initializeEthereumLedgerKey(
+    env: Env,
+    vaultId: string,
+    expected: NetworkAuthoritySnapshot,
+    ledger: LedgerService
+  ): Promise<void> {
+    if (this.keyRingStatus !== "unlocked")
+      throw new Error("Wallet unavailable");
+
+    const readGuard = this.capturePublicKeyRead(vaultId);
+    const identityRevision = this.identityRevision;
+    let networkRevoked = false;
+    let configGeneration: number | undefined;
+    const matchesSelection = (selection: NetworkAuthoritySnapshot) =>
+      selection.chainId === expected.chainId &&
+      selection.revision === expected.revision;
+    const assertCurrent = () => {
+      readGuard();
+      if (
+        this.identityRevision !== identityRevision ||
+        this.vaultService.persistenceSections.selectedVaultId !== vaultId ||
+        networkRevoked
+      ) {
+        throw new Error("Ethereum Ledger initialization revoked");
+      }
+      if (
+        !KeyRingService.isEthereumLedgerNetwork(
+          this.chainsService.resolveRegisteredChainFamily(expected.chainId)
+        )
+      ) {
+        throw new Error(
+          "Network does not support Ethereum Ledger initialization"
+        );
+      }
+    };
+
+    const unsubscribe = this.chainsService.subscribeRuntimeContext(
+      (selection, generation) => {
+        if (
+          !matchesSelection(selection) ||
+          (configGeneration !== undefined && configGeneration !== generation)
+        ) {
+          networkRevoked = true;
+        }
+      }
+    );
+    try {
+      const current = await this.chainsService.getRuntimeContext();
+      if (!matchesSelection(current.snapshot)) networkRevoked = true;
+      configGeneration = current.configGeneration;
+      assertCurrent();
+
+      const vault = this.vaultService.getVault("keyRing", vaultId);
+      if (!vault || vault.insensitive["keyRingType"] !== "ledger")
+        throw new Error("Key is not from ledger");
+      if (vault.insensitive["Ethereum"] !== undefined)
+        throw new Error("App is already appended");
+      const path = vault.insensitive["bip44Path"] as BIP44HDPath | undefined;
+      if (!path) throw new Error("Missing Ledger derivation path");
+      KeyRingService.validateBIP44Path(path);
+      if (path.account >= 0x80000000 || path.addressIndex >= 0x80000000)
+        throw new Error("Invalid Ledger derivation path");
+
+      const pubKey = await ledger.getPublicKey(env, LedgerApp.Ethereum, path);
+      assertCurrent();
+      const key = new PubKeySecp256k1(pubKey);
+      // Converting to the other encoding forces validation of the curve point.
+      key.toBytes(pubKey.length === 33);
+
+      // Take the existing queues only for persistence, in the same order as
+      // wallet selection. Hardware interactions must allow switches and locks.
+      await this.identityCommand(() =>
+        this.chainsService.withNetworkSnapshot(expected, async () => {
+          assertCurrent();
+          await this.appendLedgerKeyRing(
+            vaultId,
+            key.toBytes(),
+            "Ethereum",
+            assertCurrent
+          );
+        })
+      );
+    } finally {
+      unsubscribe();
+    }
+  }
+
+  async appendLedgerKeyRing(
+    id: string,
+    pubKey: Uint8Array,
+    app: string,
+    guard?: () => void
+  ) {
     const vault = this.vaultService.getVault("keyRing", id);
     if (!vault) {
       throw new Error("Vault is null");
@@ -912,14 +1476,22 @@ export class KeyRingService {
       throw new Error("App is already appended");
     }
 
-    this.vaultService.setAndMergeInsensitiveToVault("keyRing", id, {
-      [app]: {
-        pubKey: Buffer.from(pubKey).toString("hex"),
+    const pubKeyHex = Buffer.from(pubKey).toString("hex");
+    await this.vaultService.patchInsensitiveToVault(
+      "keyRing",
+      id,
+      (latest) => {
+        if (latest["keyRingType"] !== "ledger")
+          throw new Error("Key is not from ledger");
+        if (latest[app] !== undefined)
+          throw new Error("App is already appended");
+        return { ...latest, [app]: { pubKey: pubKeyHex } };
       },
-    });
+      guard
+    );
   }
 
-  appendLedgerExtendedKeyRings(
+  async appendLedgerExtendedKeyRings(
     vaultId: string,
     extendedKeys: ExtendedKey[],
     app: string
@@ -993,12 +1565,18 @@ export class KeyRingService {
       pathToDescriptor[accountPath] = descriptor;
     }
 
-    this.vaultService.setAndMergeInsensitiveToVault("keyRing", vaultId, {
-      [app]: {
-        ...(vault.insensitive[app] as any),
-        ...pathToDescriptor,
-      },
-    });
+    await this.vaultService.patchInsensitiveToVault(
+      "keyRing",
+      vaultId,
+      (latest) => {
+        if (latest["keyRingType"] !== "ledger")
+          throw new Error("Key is not from ledger");
+        return {
+          ...latest,
+          [app]: { ...(latest[app] as PlainObject), ...pathToDescriptor },
+        };
+      }
+    );
   }
   getPubKeySelected(chainId: string): Promise<PubKeySecp256k1> {
     return this.getPubKey(chainId, this.selectedVaultId);
@@ -1018,7 +1596,7 @@ export class KeyRingService {
   }
 
   @action
-  changeKeyRingName(vaultId: string, name: string, nameByChain?: string) {
+  async changeKeyRingName(vaultId: string, name: string, nameByChain?: string) {
     if (this.vaultService.isLocked) {
       throw new Error("KeyRing is locked");
     }
@@ -1028,15 +1606,18 @@ export class KeyRingService {
       throw new Error("Vault is null");
     }
 
-    const keyRingMeta = {
-      ...(vault.insensitive["keyRingMeta"] as any),
-      nameByChain,
-    };
-
-    this.vaultService.setAndMergeInsensitiveToVault("keyRing", vaultId, {
-      keyRingName: name,
-      keyRingMeta,
-    });
+    await this.vaultService.patchInsensitiveToVault(
+      "keyRing",
+      vaultId,
+      (latest) => ({
+        ...latest,
+        keyRingName: name,
+        keyRingMeta: {
+          ...(latest["keyRingMeta"] as PlainObject),
+          ...(nameByChain === undefined ? {} : { nameByChain }),
+        },
+      })
+    );
 
     if (this.selectedVaultId === vault.id) {
       this.interactionService.dispatchEvent(
@@ -1070,8 +1651,8 @@ export class KeyRingService {
         defaultName,
         editable,
       },
-      (name: string) => {
-        this.changeKeyRingName(vaultId, name);
+      async (name: string) => {
+        await this.changeKeyRingName(vaultId, name);
         return name;
       }
     );
@@ -1087,35 +1668,29 @@ export class KeyRingService {
       throw new Error("Vault is null");
     }
 
+    const guard = this.vaultService.captureOperationGuard();
     await this.vaultService.checkUserPassword(password);
 
-    const wasSelected = this.selectedVaultId === vaultId;
-
-    this.vaultService.removeVault("keyRing", vaultId);
-
-    if (wasSelected) {
-      runInAction(() => {
-        const keyInfos = this.getKeyInfos();
-        if (keyInfos.length > 0) {
-          this._selectedVaultId = keyInfos[0].id;
-        } else {
-          this._selectedVaultId = undefined;
-        }
-      });
-    }
-
-    if (wasSelected) {
-      this.interactionService.dispatchEvent(
-        WEBPAGE_PORT,
-        "keystore-changed",
-        {}
+    const wasSelected = await this.identityCommand(async () => {
+      guard();
+      const wasSelected = this.selectedVaultId === vaultId;
+      await this.publishIdentity("delete", () =>
+        this.vaultService.removeVault(
+          "keyRing",
+          vaultId,
+          (previous, remaining) =>
+            this.transitionSelection(
+              previous,
+              previous.selectedVaultId === vaultId || !previous.selectedVaultId
+                ? remaining[0] ?? null
+                : previous.selectedVaultId
+            )
+        )
       );
-    }
+      return wasSelected;
+    });
 
-    if (this.getKeyRingVaults().length === 0) {
-      // After deleting all keyring, sign out from the vault.
-      await this.vaultService.clearAll(password);
-    }
+    // The acknowledged final keyRing removal already commits the unsigned tombstone.
 
     return wasSelected;
   }
@@ -1137,8 +1712,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
-    const modularChainInfo =
-      this.chainsService.getModularChainInfoOrThrow(chainId);
+    const modularChainInfo = this.requireNonCardanoChain(chainId);
 
     const vault = this.vaultService.getVault("keyRing", vaultId);
     if (!vault) {
@@ -1190,8 +1764,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
-    const modularChainInfo =
-      this.chainsService.getModularChainInfoOrThrow(chainId);
+    const modularChainInfo = this.requireNonCardanoChain(chainId);
 
     const vault = this.vaultService.getVault("keyRing", vaultId);
     if (!vault) {
@@ -1210,8 +1783,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
-    const modularChainInfo =
-      this.chainsService.getModularChainInfoOrThrow(chainId);
+    const modularChainInfo = this.requireNonCardanoChain(chainId);
 
     const vault = this.vaultService.getVault("keyRing", vaultId);
     if (!vault) {
@@ -1260,8 +1832,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
-    const modularChainInfo =
-      this.chainsService.getModularChainInfoOrThrow(chainId);
+    const modularChainInfo = this.requireNonCardanoChain(chainId);
 
     if ("cosmos" in modularChainInfo) {
       if (
@@ -1309,7 +1880,7 @@ export class KeyRingService {
     return this.getPubKeyWithVault(vault, purpose, coinType, modularChainInfo);
   }
 
-  sign(
+  async sign(
     chainId: string,
     vaultId: string,
     data: Uint8Array,
@@ -1323,8 +1894,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
-    const modularChainInfo =
-      this.chainsService.getModularChainInfoOrThrow(chainId);
+    const modularChainInfo = this.requireNonCardanoChain(chainId);
 
     const vault = this.vaultService.getVault("keyRing", vaultId);
     if (!vault) {
@@ -1364,7 +1934,8 @@ export class KeyRingService {
       }
     })();
 
-    const signature = this.signWithVault(
+    const operationGuard = this.vaultService.captureOperationGuard();
+    const signature = await this.signWithVault(
       vault,
       purpose,
       coinType,
@@ -1374,7 +1945,7 @@ export class KeyRingService {
     );
 
     if (this.needKeyCoinTypeFinalize(vault.id, chainId)) {
-      this.finalizeKeyCoinType(vault.id, chainId, coinType);
+      await this.finalizeKeyCoinType(vault.id, chainId, coinType);
     }
 
     let enabledChanges = false;
@@ -1386,7 +1957,7 @@ export class KeyRingService {
         !this.needKeyCoinTypeFinalize(vault.id, chainId) &&
         !this.chainsUIService.isEnabled(vault.id, chainId)
       ) {
-        this.chainsUIService.enableChain(vault.id, chainId);
+        await this.chainsUIService.enableChain(vault.id, chainId);
         enabledChanges = true;
       }
     }
@@ -1397,10 +1968,11 @@ export class KeyRingService {
       );
     }
 
+    operationGuard();
     return signature;
   }
 
-  signPsbt(
+  async signPsbt(
     chainId: string,
     vaultId: string,
     psbt: Psbt,
@@ -1417,8 +1989,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
-    const modularChainInfo =
-      this.chainsService.getModularChainInfoOrThrow(chainId);
+    const modularChainInfo = this.requireNonCardanoChain(chainId);
 
     const vault = this.vaultService.getVault("keyRing", vaultId);
     if (!vault) {
@@ -1440,7 +2011,8 @@ export class KeyRingService {
       throw new Error("Can't determine default coin type");
     })();
 
-    const signedPsbt = this.signPsbtWithVault(
+    const operationGuard = this.vaultService.captureOperationGuard();
+    const signedPsbt = await this.signPsbtWithVault(
       vault,
       purpose,
       coinType,
@@ -1452,7 +2024,7 @@ export class KeyRingService {
     );
 
     if (this.needKeyCoinTypeFinalize(vault.id, chainId)) {
-      this.finalizeKeyCoinType(vault.id, chainId, coinType);
+      await this.finalizeKeyCoinType(vault.id, chainId, coinType);
     }
 
     let enabledChanges = false;
@@ -1464,7 +2036,7 @@ export class KeyRingService {
         !this.needKeyCoinTypeFinalize(vault.id, chainId) &&
         !this.chainsUIService.isEnabled(vault.id, chainId)
       ) {
-        this.chainsUIService.enableChain(vault.id, chainId);
+        await this.chainsUIService.enableChain(vault.id, chainId);
         enabledChanges = true;
       }
     }
@@ -1475,6 +2047,7 @@ export class KeyRingService {
       );
     }
 
+    operationGuard();
     return signedPsbt;
   }
 
@@ -1486,6 +2059,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
+    modularChainInfo = this.requireNonCardanoChain(modularChainInfo.chainId);
     const keyRing = this.getVaultKeyRing(vault);
 
     if (typeof keyRing.getPubKeyStarknet !== "function") {
@@ -1505,6 +2079,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
+    modularChainInfo = this.requireNonCardanoChain(modularChainInfo.chainId);
     const keyRing = this.getVaultKeyRing(vault);
 
     return Promise.resolve(
@@ -1523,6 +2098,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
+    modularChainInfo = this.requireNonCardanoChain(modularChainInfo.chainId);
     const keyRing = this.getVaultKeyRing(vault);
 
     if (typeof keyRing.getPubKeyBitcoin !== "function") {
@@ -1560,6 +2136,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
+    modularChainInfo = this.requireNonCardanoChain(modularChainInfo.chainId);
     const keyRing = this.getVaultKeyRing(vault);
 
     return Promise.resolve(
@@ -1593,6 +2170,7 @@ export class KeyRingService {
       throw new Error("KeyRing is locked");
     }
 
+    modularChainInfo = this.requireNonCardanoChain(modularChainInfo.chainId);
     const keyRing = this.getVaultKeyRing(vault);
 
     if (typeof keyRing.signPsbt !== "function") {
@@ -2125,21 +2703,296 @@ export class KeyRingService {
     address: string,
     origin: string
   ): Promise<void> {
-    const chainId = await this.chainsService.getSelectedChain();
+    const resolver = this.accountSwitchResolver;
+    if (!resolver) throw new Error("Account resolver unavailable");
+    const revision = this.identityRevision;
+    const session = this.vaultService.vaultSessionEpoch;
+    const owner = this.vaultService.persistenceSections.selectedVaultId;
+    if (!owner || this.keyRingStatus !== "unlocked")
+      throw new Error("Wallet unavailable");
+    const ownerGuard = this.capturePublicKeyRead(owner);
+    const projection = await this.chainsService.getNetworkProjection();
+    const { chainId, revision: networkRevision } = projection.selection;
+    const registered = this.chainsService.resolveRegisteredChainFamily(chainId);
+    if (
+      !registered ||
+      !["cosmos", "evm", "cardano"].includes(registered.family)
+    )
+      throw new Error("Account switching unavailable for network");
+    const registryIdentity = JSON.stringify(registered);
+    const assertCurrent = (ownRevision = revision) => {
+      ownerGuard();
+      if (
+        this.identityRevision !== ownRevision ||
+        this.vaultService.vaultSessionEpoch !== session ||
+        this.vaultService.persistenceSections.selectedVaultId !== owner ||
+        JSON.stringify(
+          this.chainsService.resolveRegisteredChainFamily(chainId)
+        ) !== registryIdentity
+      )
+        throw new Error("Account switch request revoked");
+      this.permissionService.checkBasicAccessPermission(env, [chainId], origin);
+    };
+    // Permission may itself open a separate interaction; bind the owner before it.
     await this.permissionService.checkOrGrantBasicAccessPermission(
       env,
       [chainId],
       origin
     );
-    (await this.interactionService.waitApprove(
+    assertCurrent();
+    const assertNetwork = async () => {
+      const current = await this.chainsService.getNetworkProjection();
+      assertCurrent();
+      if (
+        current.selection.chainId !== chainId ||
+        current.selection.revision !== networkRevision
+      )
+        throw new Error("Account switch network changed");
+    };
+    const resolveTarget = async (): Promise<string> => {
+      const ids = this.getKeyRingVaults().map((vault) => vault.id);
+      const rows = await resolver(chainId, ids);
+      assertCurrent();
+      const matches = rows.filter((row) => {
+        if (
+          row.status !== "fulfilled" ||
+          !row.value ||
+          !ids.includes(row.vaultId) ||
+          row.value.vaultId !== row.vaultId
+        )
+          return false;
+        const candidate =
+          registered.family === "evm"
+            ? row.value.ethereumHexAddress
+            : row.value.bech32Address;
+        return (
+          typeof candidate === "string" &&
+          candidate.length > 0 &&
+          (registered.family === "evm"
+            ? candidate.toLowerCase() === address.toLowerCase()
+            : candidate === address)
+        );
+      });
+      if (matches.length !== 1)
+        throw new Error("Requested account unavailable or ambiguous");
+      return matches[0].vaultId;
+    };
+    const targetVaultId = await resolveTarget();
+    const targetGuard = this.capturePublicKeyRead(targetVaultId);
+    const targetIdentity = this.publicAddressIdentity(targetVaultId, chainId);
+    const assertTarget = () => {
+      targetGuard();
+      if (
+        JSON.stringify(this.publicAddressIdentity(targetVaultId, chainId)) !==
+        JSON.stringify(targetIdentity)
+      )
+        throw new Error("Account switch target changed");
+    };
+    await assertNetwork();
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    const operationId = Buffer.from(bytes).toString("hex");
+    const request: AccountSwitchRequest = Object.freeze({
+      operationId,
+      origin,
+      address,
+      chainId,
+      networkRevision,
+      targetVaultId,
+      targetAccount: targetIdentity.account,
+    });
+    const controller = new AbortController();
+    let complete!: () => void;
+    let fail!: (error: Error) => void;
+    const completion = new Promise<void>((resolve, reject) => {
+      complete = resolve;
+      fail = reject;
+    });
+    const pending: PendingAccountSwitch = {
+      request,
       env,
-      "/switch-account-by-address",
-      SwitchAccountMsg.type(),
-      {
-        address,
-        origin,
+      state: "waiting",
+      assertCurrent,
+      assertTarget,
+      resolveTarget,
+      cancel: () => controller.abort(),
+      complete,
+      fail,
+    };
+    this.pendingAccountSwitches.set(operationId, pending);
+    const unsubscribe = this.chainsService.subscribeRuntimeContext(
+      (selection) => {
+        if (pending.state !== "waiting") return;
+        try {
+          assertCurrent();
+          assertTarget();
+          if (
+            selection.chainId !== chainId ||
+            selection.revision !== networkRevision
+          )
+            throw new Error("Network changed");
+        } catch {
+          controller.abort();
+        }
       }
-    )) as string;
+    );
+    // Generic interaction resolution is display lifecycle only. Once the exact
+    // domain decision starts, only the authoritative commit settles the caller.
+    void this.interactionService
+      .waitApprove(
+        env,
+        "/switch-account-by-address",
+        SwitchAccountMsg.type(),
+        request,
+        { signal: controller.signal }
+      )
+      .then(
+        () => {
+          if (pending.state === "waiting")
+            fail(new Error("Account switch lacks authoritative completion"));
+        },
+        () => {
+          if (pending.state === "waiting")
+            fail(new Error("Account switch rejected or revoked"));
+        }
+      );
+    try {
+      await completion;
+    } finally {
+      unsubscribe();
+      this.pendingAccountSwitches.delete(operationId);
+      controller.abort();
+    }
+  }
+
+  async getAccountSwitchState(
+    interactionId: string,
+    operationId: string
+  ): Promise<{ active: boolean }> {
+    const pending = this.pendingAccountSwitches.get(operationId);
+    if (!pending || pending.state !== "waiting") return { active: false };
+    try {
+      pending.assertCurrent();
+      pending.assertTarget();
+      const current = await this.chainsService.getNetworkProjection();
+      pending.assertCurrent();
+      const interaction = this.interactionService
+        .getInteractionWaitingDataArray()
+        .find((item) => item.id === interactionId);
+      return {
+        active:
+          !!interaction &&
+          interaction.type === SwitchAccountMsg.type() &&
+          JSON.stringify(interaction.data) ===
+            JSON.stringify(pending.request) &&
+          current.selection.chainId === pending.request.chainId &&
+          current.selection.revision === pending.request.networkRevision,
+      };
+    } catch {
+      return { active: false };
+    }
+  }
+
+  async decideAccountSwitch(
+    interactionId: string,
+    operationId: string,
+    approve: boolean
+  ): Promise<AccountSwitchCompletion> {
+    const pending = this.pendingAccountSwitches.get(operationId);
+    const interaction = this.interactionService
+      .getInteractionWaitingDataArray()
+      .find((item) => item.id === interactionId);
+    const live = () => {
+      const current = this.interactionService
+        .getInteractionWaitingDataArray()
+        .find((item) => item.id === interactionId);
+      if (
+        !current ||
+        current.type !== SwitchAccountMsg.type() ||
+        JSON.stringify(current.data) !== JSON.stringify(pending?.request) ||
+        this.pendingAccountSwitches.get(operationId) !== pending
+      )
+        throw new Error("Account switch interaction revoked");
+    };
+    if (!pending || !interaction || pending.state !== "waiting")
+      throw new Error("Unknown account switch decision");
+    live();
+    const receipt = (
+      outcome: AccountSwitchCompletion["outcome"]
+    ): AccountSwitchCompletion => ({
+      operationId,
+      interactionId,
+      outcome,
+      targetVaultId: pending.request.targetVaultId,
+      chainId: pending.request.chainId,
+      networkRevision: pending.request.networkRevision,
+    });
+    if (!approve) {
+      pending.fail(new Error("Account switch rejected"));
+      this.interactionService.reject(interactionId);
+      return receipt("rejected");
+    }
+    pending.state = "committing";
+    try {
+      await this.identityCommand(async () => {
+        pending.assertCurrent();
+        live();
+        if ((await pending.resolveTarget()) !== pending.request.targetVaultId)
+          throw new Error("Account switch target changed");
+        pending.assertCurrent();
+        pending.assertTarget();
+        live();
+        await this.chainsService.withNetworkSnapshot(
+          {
+            chainId: pending.request.chainId,
+            revision: pending.request.networkRevision,
+          },
+          async () => {
+            pending.assertCurrent();
+            pending.assertTarget();
+            live();
+            const ownRevision = this.identityRevision + 1;
+            await this.publishIdentity("select", () =>
+              this.vaultService.updatePersistenceSections((previous) => {
+                pending.assertCurrent(ownRevision);
+                pending.assertTarget();
+                live();
+                return this.transitionSelection(
+                  previous,
+                  pending.request.targetVaultId
+                );
+              })
+            );
+          }
+        );
+      });
+      pending.state = "committed";
+      pending.complete();
+      this.interactionService.approve(interactionId, undefined);
+      return receipt("committed");
+    } catch (error) {
+      if (
+        error instanceof VaultOperationRevokedAfterCommitError ||
+        error instanceof VaultRemovalCallbacksAfterCommitError ||
+        error instanceof KeyRingIdentityPublicationAfterCommitError
+      ) {
+        pending.state = "committed";
+        pending.complete();
+        this.interactionService.approve(interactionId, undefined);
+        return receipt("committed-needs-refresh");
+      }
+      pending.fail(
+        new Error(
+          error instanceof RecoveryRequiredError
+            ? "Account switch outcome requires reconciliation"
+            : "Account switch failed or revoked"
+        )
+      );
+      this.interactionService.reject(interactionId);
+      if (error instanceof RecoveryRequiredError)
+        throw new Error("Account switch outcome requires reconciliation");
+      throw new Error("Account switch failed or revoked");
+    }
   }
 
   static isEthermintLike(chainInfo: ChainInfo): boolean {
@@ -2147,6 +3000,18 @@ export class KeyRingService {
       chainInfo.bip44.coinType === 60 ||
       !!chainInfo.features?.includes("eth-address-gen") ||
       !!chainInfo.features?.includes("eth-key-sign")
+    );
+  }
+
+  static isEthereumLedgerNetwork(
+    network: RegisteredChainFamily | undefined
+  ): boolean {
+    return (
+      !!network &&
+      (network.family === "evm" || network.family === "cosmos") &&
+      !network.chainInfo.cosmos.hideInUI &&
+      (network.family === "evm" ||
+        KeyRingService.isEthermintLike(network.chainInfo.cosmos))
     );
   }
 }

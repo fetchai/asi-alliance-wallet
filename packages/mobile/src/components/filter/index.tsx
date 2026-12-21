@@ -5,7 +5,7 @@ import React, {
   useState,
 } from "react";
 import { CardModal } from "modals/card";
-import { Text, View, ViewStyle } from "react-native";
+import { StyleSheet, Text, View, ViewStyle } from "react-native";
 import { ColorPalette, useStyle } from "styles/index";
 import { IconButton } from "components/new/button/icon";
 import { RectButton } from "components/rect-button";
@@ -95,17 +95,15 @@ export const FilterView: FunctionComponent<{
             key={index}
             borderRadius={12}
             blurIntensity={0}
-            containerStyle={
-              [
-                style.flatten(["margin-bottom-6"]),
-                {
-                  backgroundColor:
-                    selectedFilter[index]?.isSelected ?? false
-                      ? "#e0fedd"
-                      : "#f6f6f6",
-                },
-              ] as ViewStyle
-            }
+            containerStyle={StyleSheet.flatten<ViewStyle>([
+              style.flatten(["margin-bottom-6"]),
+              {
+                backgroundColor:
+                  selectedFilter[index]?.isSelected ?? false
+                    ? "#e0fedd"
+                    : "#f6f6f6",
+              },
+            ])}
           >
             <RectButton
               onPress={() => {

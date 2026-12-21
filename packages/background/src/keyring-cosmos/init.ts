@@ -2,6 +2,7 @@ import { Router } from "@keplr-wallet/router";
 import { KeyRingCosmosService } from "./service";
 import {
   GetCosmosKeyMsg,
+  ListCosmosAccountsMsg,
   GetCosmosKeysSettledMsg,
   RequestCosmosSignAminoADR36Msg,
   RequestCosmosSignAminoMsg,
@@ -30,6 +31,7 @@ export function init(
   permissionInteractionService: PermissionInteractiveService
 ): void {
   router.registerMessage(GetCosmosKeyMsg);
+  router.registerMessage(ListCosmosAccountsMsg);
   router.registerMessage(GetCosmosKeysSettledMsg);
   router.registerMessage(RequestCosmosSignAminoMsg);
   router.registerMessage(RequestCosmosSignAminoADR36Msg);

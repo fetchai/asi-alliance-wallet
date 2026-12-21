@@ -1,5 +1,6 @@
 import React, { FunctionComponent } from "react";
 import {
+  StyleSheet,
   FlatList,
   Text,
   TouchableOpacity,
@@ -73,12 +74,10 @@ export const StakeValidatorCardView: FunctionComponent<{
       <BlurBackground
         borderRadius={12}
         backgroundBlur={false}
-        containerStyle={
-          [
-            style.flatten(["padding-18", "background-color-gray-5"]),
-            containerStyle,
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["padding-18", "background-color-gray-5"]),
+          containerStyle,
+        ])}
       >
         <View style={style.flatten(["flex-row", "items-center"]) as ViewStyle}>
           <View

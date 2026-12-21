@@ -200,9 +200,14 @@
   "register.recover.title": "Input your seed",
   "register.recover.alt.private-key.title": "Input your private key",
 
+  "register.recovery.show": "Show recovery value",
+  "register.recovery.hide": "Hide recovery value",
+  "register.create.error.failed": "Could not create the wallet. Please try again.",
+  "register.create.error.committed": "The wallet was created. Reopen the extension to refresh its state.",
   "register.create.title": "Mnemonic Seed",
   "register.create.toggle.word12": "12 words",
   "register.create.toggle.word24": "24 words",
+  "register.cardano.hint.24words": "For Cardano network access, a 24-word seed phrase is required.",
   "register.create.input.password": "New Password (minimum 8 characters)",
   "register.create.input.password.error.required": "Password is required",
   "register.create.input.password.error.too-short": "Too short password (minimum 8 characters)",
@@ -262,6 +267,7 @@
   "chain.suggested.chain-info-is-from": "Chain info being added is from",
   "chain.manage-networks.evm": "Manage EVM networks",
   "chain.manage-networks.cosmos": "Manage Cosmos networks",
+  "chain.manage-networks.cardano": "Manage Cardano networks",
 
   "chain.remove.confirm.paragraph": "Are you sure to remove the {chainName}?",
 
@@ -338,6 +344,8 @@
   "sign.info.warning.empty-memo": "(Empty memo)",
   "sign.info.fee.override": "Override fee",
   "sign.info.gas": "Gas",
+  "sign.approve.blocked.checking-fee": "Checking the fee…",
+  "sign.approve.blocked.balance-query-failed": "Unable to check the account balance. Approval stays blocked until the balance can be verified.",
   "sign.button.approve": "Approve",
   "sign.button.reject": "Reject",
   "sign.button.confirm-ledger": "Waiting for Ledger to confirm",

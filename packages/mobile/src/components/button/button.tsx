@@ -1,4 +1,4 @@
-import React, { FunctionComponent, ReactElement, isValidElement } from "react";
+import React, { FunctionComponent, ReactElement } from "react";
 import { Text, StyleSheet, TextStyle, View, ViewStyle } from "react-native";
 import Svg, {
   Defs,
@@ -277,7 +277,7 @@ export const Button: FunctionComponent<{
           }
         >
           <View>
-            {isValidElement(leftIcon) || !leftIcon
+            {typeof leftIcon !== "function"
               ? leftIcon
               : leftIcon(
                   (style.flatten(textColorDefinition as any) as any).color
@@ -348,7 +348,7 @@ export const Button: FunctionComponent<{
           }
         >
           <View>
-            {isValidElement(rightIcon) || !rightIcon
+            {typeof rightIcon !== "function"
               ? rightIcon
               : rightIcon(
                   (style.flatten(textColorDefinition as any) as any).color

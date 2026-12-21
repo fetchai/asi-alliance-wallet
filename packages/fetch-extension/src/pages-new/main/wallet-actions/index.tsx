@@ -1,7 +1,6 @@
-import React, { useMemo } from "react";
+import React from "react";
 import { useNavigate } from "react-router";
 import { useStore } from "../../../stores";
-import { Dec } from "@keplr-wallet/unit";
 import { observer } from "mobx-react-lite";
 import { Card } from "@components-v2/card";
 import style from "./style.module.scss";
@@ -17,21 +16,58 @@ interface WalletActionsProps {
   isOpen: boolean;
   setIsOpen: any;
 }
-export const WalletActions: React.FC<WalletActionsProps> = observer(
+export const WalletActions: React.FC<WalletActionsProps> = observer((props) => {
+  const { chainStore } = useStore();
+  return chainStore.current.features?.includes("cardano") ? (
+    <CardanoWalletActions {...props} />
+  ) : (
+    <GenericWalletActions {...props} />
+  );
+});
+const CardanoWalletActions: React.FC<WalletActionsProps> = observer(
+  ({ isOpen, setIsOpen }) => {
+    const navigate = useNavigate();
+    const { keyRingStore, cardanoQueriesStore } = useStore();
+    return (
+      <div className={style["actions"]}>
+        <Dropdown
+          title=""
+          isOpen={isOpen}
+          setIsOpen={setIsOpen}
+          closeClicked={() => setIsOpen(false)}
+        >
+          <Card
+            heading="Send"
+            disabled={
+              keyRingStore.status !== "unlocked" ||
+              !cardanoQueriesStore.snapshot
+            }
+            onClick={() => {
+              setIsOpen(false);
+              navigate("/send");
+            }}
+          />
+          <Card
+            heading="Receive"
+            onClick={() => {
+              setIsOpen(false);
+              navigate("/receive");
+            }}
+          />
+        </Dropdown>
+      </div>
+    );
+  }
+);
+const GenericWalletActions: React.FC<WalletActionsProps> = observer(
   ({ isOpen, setIsOpen }) => {
     const navigate = useNavigate();
 
-    const {
-      accountStore,
-      chainStore,
-      queriesStore,
-      activityStore,
-      analyticsStore,
-    } = useStore();
+    const { accountStore, chainStore, activityStore, analyticsStore } =
+      useStore();
 
     const chainId = chainStore.current.chainId;
     const accountInfo = accountStore.getAccount(chainId);
-    const queries = queriesStore.get(chainId);
     const { data } = useMoonpayCurrency();
 
     const allowedTokenList = data?.filter(
@@ -44,22 +80,6 @@ export const WalletActions: React.FC<WalletActionsProps> = observer(
       allowedTokenList,
       chainStore.chainInfos
     );
-    // const queryBalances = queries.queryBalances.getQueryBech32Address(
-    //   accountInfo.bech32Address
-    // );
-    // const hasAssets =
-    //   queryBalances.balances.find((bal) =>
-    //     bal.balance.toDec().gt(new Dec(0))
-    //   ) !== undefined;
-
-    const stakable = queries.queryBalances.getQueryBech32Address(
-      accountInfo.bech32Address
-    ).stakable;
-    const isStakableExist = useMemo(() => {
-      return stakable.balance.toDec().gt(new Dec(0));
-    }, [stakable.balance]);
-    console.log(isStakableExist);
-
     // check if address is whitelisted for Buy/Sell feature
     const isAddressWhitelisted = accountInfo?.bech32Address
       ? checkAddressIsBuySellWhitelisted(

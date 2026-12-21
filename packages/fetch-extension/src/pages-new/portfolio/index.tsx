@@ -1,3 +1,6 @@
+import { resolveRegisteredChainFamily } from "@keplr-wallet/common";
+import { observer } from "mobx-react-lite";
+import { CardanoFinancial } from "../main/cardano-financial";
 import { HeaderLayout } from "@layouts-v2/header-layout";
 import React, { useState } from "react";
 import { useNavigate } from "react-router";
@@ -7,10 +10,14 @@ import { TokensView } from "../main/tokens";
 import { Stats } from "./stats";
 import { useStore } from "../../stores";
 
-export const Portfolio = () => {
+export const Portfolio = observer(() => {
   const navigate = useNavigate();
   const [isClaimRewardsOpen, setIsClaimRewardsOpen] = useState(false);
-  const { chainStore, analyticsStore } = useStore();
+  const { chainStore, analyticsStore, cardanoQueriesStore } = useStore();
+  const current = chainStore.current;
+  const isCardano =
+    resolveRegisteredChainFamily(current.chainId, chainStore.modularChainInfos)
+      ?.family === "cardano";
 
   const tabs = [
     { id: "Tokens", component: <TokensView /> },
@@ -35,15 +42,19 @@ export const Portfolio = () => {
       onBackButton={() => navigate("/")}
     >
       <div className={style["title"]}>Portfolio</div>
-      <TabsPanel
-        tabHeight="calc(100vh - 296px)"
-        tabs={tabs}
-        onTabChange={(tabId: string) => {
-          analyticsStore.logEvent(`${tabId.toLowerCase()}_tab_click`, {
-            pageName: "Portfolio",
-          });
-        }}
-      />
+      {isCardano ? (
+        <CardanoFinancial store={cardanoQueriesStore} />
+      ) : (
+        <TabsPanel
+          tabHeight="calc(100vh - 296px)"
+          tabs={tabs}
+          onTabChange={(tabId: string) => {
+            analyticsStore.logEvent(`${tabId.toLowerCase()}_tab_click`, {
+              pageName: "Portfolio",
+            });
+          }}
+        />
+      )}
     </HeaderLayout>
   );
-};
+});

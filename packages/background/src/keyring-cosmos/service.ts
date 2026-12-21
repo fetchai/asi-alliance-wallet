@@ -49,6 +49,7 @@ import { SignMode } from "@keplr-wallet/proto-types/cosmos/tx/signing/v1beta1/si
 import { Any } from "@keplr-wallet/proto-types/google/protobuf/any";
 import { simpleFetch } from "@keplr-wallet/simple-fetch";
 import { BackgroundTxService } from "../tx";
+import { VaultKeyResponses } from "./messages";
 
 export class KeyRingCosmosService {
   constructor(
@@ -65,6 +66,17 @@ export class KeyRingCosmosService {
     >
   ) {}
 
+  private requireCosmosChain(chainId: string): ChainInfo {
+    const registered = this.chainsService.resolveRegisteredChainFamily(chainId);
+    if (!registered)
+      throw new Error("Unregistered or unsupported chain family");
+    if (registered.family !== "cosmos" && registered.family !== "evm")
+      throw new Error(
+        `Cosmos operation is not supported for ${registered.family}`
+      );
+    return registered.chainInfo.cosmos;
+  }
+
   async init() {
     // TODO: ?
 
@@ -74,6 +86,12 @@ export class KeyRingCosmosService {
   }
 
   async onChainSuggested(chainInfo: ChainInfo): Promise<void> {
+    if (
+      this.chainsService.resolveRegisteredChainFamily(chainInfo.chainId)
+        ?.family === "cardano"
+    )
+      return;
+
     if (this.keyRingService.keyRingStatus !== "unlocked") {
       return;
     }
@@ -96,7 +114,7 @@ export class KeyRingCosmosService {
             chainInfo.chainId
           );
           if (candidates.length === 1) {
-            this.keyRingService.finalizeKeyCoinType(
+            await this.keyRingService.finalizeKeyCoinType(
               selectedVaultId,
               chainInfo.chainId,
               candidates[0].coinType
@@ -110,12 +128,110 @@ export class KeyRingCosmosService {
     }
   }
 
+  /** A list is published only after every captured row has settled and been revalidated. */
+  async getKeysForVaultsSettled(
+    chainId: string,
+    vaultIds: string[]
+  ): Promise<VaultKeyResponses> {
+    if (vaultIds.length === 0) return [];
+    const registeredIdentity = JSON.stringify(
+      this.chainsService.resolveRegisteredChainFamily(chainId)
+    );
+    const cache = this.keyRingService.publicAddressCache;
+    const hydration = cache.hydrate();
+    const guards = new Map<string, () => void>();
+    const identities = new Map<
+      string,
+      ReturnType<KeyRingService["publicAddressIdentity"]>
+    >();
+    const rows: VaultKeyResponses = await Promise.all(
+      vaultIds.map(async (vaultId) => {
+        try {
+          const guard = this.keyRingService.capturePublicKeyRead(vaultId);
+          guards.set(vaultId, guard);
+          identities.set(
+            vaultId,
+            this.keyRingService.publicAddressIdentity(vaultId, chainId)
+          );
+          const key = await this.getKey(vaultId, chainId);
+          guard();
+          return {
+            status: "fulfilled" as const,
+            vaultId,
+            value: { ...key, vaultId },
+          };
+        } catch {
+          return {
+            status: "rejected" as const,
+            vaultId,
+            reason: {
+              name: "Error",
+              message: "Public key unavailable",
+            } as Error,
+          };
+        }
+      })
+    );
+    // Derivation starts concurrently with storage. Only a failed row needs
+    // retained hints; successful offline reads do not wait for hydration.
+    if (rows.some((row) => row.status === "rejected")) await hydration;
+    return rows.map((row) => {
+      try {
+        const guard = guards.get(row.vaultId),
+          identity = identities.get(row.vaultId);
+        if (!guard || !identity) throw new Error("Missing public read guard");
+        guard();
+        const current =
+          this.chainsService.resolveRegisteredChainFamily(chainId);
+        if (!current || JSON.stringify(current) !== registeredIdentity)
+          throw new Error("Registered chain changed");
+        if (row.status === "fulfilled") {
+          cache.record(identity, row.value);
+          return row;
+        }
+        cache.fail(identity);
+        const previous = cache.get(identity);
+        return {
+          ...row,
+          ...(previous?.bech32Address || previous?.ethereumHexAddress
+            ? {
+                cached: {
+                  bech32Address: previous.bech32Address,
+                  ethereumHexAddress: previous.ethereumHexAddress,
+                },
+              }
+            : {}),
+        };
+      } catch {
+        if (row.status === "rejected") return row;
+        return {
+          status: "rejected" as const,
+          vaultId: row.vaultId,
+          reason: {
+            name: "Error",
+            message: "Public key read revoked",
+          } as Error,
+        };
+      }
+    });
+  }
+
   async getKeySelected(chainId: string): Promise<Key> {
     return await this.getKey(this.keyRingService.selectedVaultId, chainId);
   }
 
   async getKey(vaultId: string, chainId: string): Promise<Key> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const registered = this.chainsService.resolveRegisteredChainFamily(chainId);
+    if (registered?.family === "cardano") {
+      const key = await this.keyRingService.cardano.getKey(chainId, vaultId);
+      return {
+        ...key,
+        name: this.keyName(vaultId, chainId),
+        bech32Address: Buffer.from(key.address).toString("utf8"),
+        ethereumHexAddress: "",
+      };
+    }
+    const chainInfo = this.requireCosmosChain(chainId);
 
     const pubKey = await this.keyRingService.getPubKey(chainId, vaultId);
 
@@ -146,6 +262,21 @@ export class KeyRingCosmosService {
 
     const bech32Address = new Bech32Address(address);
 
+    return {
+      name: this.keyName(vaultId, chainId),
+      algo: isEthermintLike ? "ethsecp256k1" : "secp256k1",
+      pubKey: pubKey.toBytes(),
+      address,
+      bech32Address: bech32Address.toBech32(
+        chainInfo.bech32Config?.bech32PrefixAccAddr ?? ""
+      ),
+      ethereumHexAddress: bech32Address.toHex(true),
+      isNanoLedger: keyInfo.type === "ledger",
+      isKeystone: keyInfo.type === "keystone",
+    };
+  }
+
+  private keyName(vaultId: string, chainId: string): string {
     let nameByChain;
 
     try {
@@ -159,18 +290,7 @@ export class KeyRingCosmosService {
       nameByChain = {};
     }
 
-    return {
-      name: nameByChain[chainId] ?? this.keyRingService.getKeyRingName(vaultId),
-      algo: isEthermintLike ? "ethsecp256k1" : "secp256k1",
-      pubKey: pubKey.toBytes(),
-      address,
-      bech32Address: bech32Address.toBech32(
-        chainInfo.bech32Config?.bech32PrefixAccAddr ?? ""
-      ),
-      ethereumHexAddress: bech32Address.toHex(true),
-      isNanoLedger: keyInfo.type === "ledger",
-      isKeystone: keyInfo.type === "keystone",
-    };
+    return nameByChain[chainId] ?? this.keyRingService.getKeyRingName(vaultId);
   }
 
   async computeNotFinalizedKeyAddresses(
@@ -182,7 +302,7 @@ export class KeyRingCosmosService {
       bech32Address: string;
     }[]
   > {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const chainInfo = this.requireCosmosChain(chainId);
     const coinTypes = [chainInfo.bip44.coinType];
 
     if (chainInfo.alternativeBIP44s) {
@@ -259,7 +379,15 @@ export class KeyRingCosmosService {
     signDoc: StdSignDoc,
     signOptions: KeplrSignOptions
   ): Promise<AminoSignResponse> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    // Capture the vault session and the key-ring identity before any
+    // await, so preparation and approval run under the authority the request
+    // started with. VaultService owns the session; the identity revision owns
+    // the wallet. Re-checked after preparation, before signing or accepting a
+    // hardware signature, and before the result is returned: a session change
+    // or a wallet switch (also a switch back) ends the request with a failure.
+    const assertRequestAuthority =
+      this.keyRingService.captureSignRequestAuthority();
+    const chainInfo = this.requireCosmosChain(chainId);
     if (chainInfo.hideInUI) {
       throw new Error("Can't sign for hidden chain");
     }
@@ -295,6 +423,7 @@ export class KeyRingCosmosService {
     if (signer !== bech32Address) {
       throw new Error("Signer mismatched");
     }
+    assertRequestAuthority();
 
     const isADR36SignDoc = checkAndValidateADR36AminoSignDoc(
       signDoc,
@@ -330,6 +459,7 @@ export class KeyRingCosmosService {
         pubKey: key.pubKey,
         signOptions,
         keyType: keyInfo.type,
+        keyId: keyInfo.id,
         keyInsensitive: keyInfo.insensitive,
       },
       async (res: { newSignDoc: StdSignDoc; signature?: Uint8Array }) => {
@@ -342,6 +472,7 @@ export class KeyRingCosmosService {
 
         let signature: Uint8Array;
 
+        assertRequestAuthority();
         if (keyInfo.type === "ledger" || keyInfo.type === "keystone") {
           if (!res.signature || res.signature.length === 0) {
             throw new Error("Frontend should provide signature");
@@ -381,6 +512,7 @@ export class KeyRingCosmosService {
           console.log(e);
         }
 
+        assertRequestAuthority();
         return {
           signed: newSignDoc,
           signature: encodeSecp256k1Signature(key.pubKey, signature),
@@ -400,7 +532,7 @@ export class KeyRingCosmosService {
     signer: string,
     signDoc: StdSignDoc
   ): Promise<AminoSignResponse> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const chainInfo = this.requireCosmosChain(chainId);
     // if (chainInfo.hideInUI) {
     //   throw new Error("Can't sign for hidden chain");
     // }
@@ -483,7 +615,7 @@ export class KeyRingCosmosService {
       throw new Error("Permission Rejected");
     }
 
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const chainInfo = this.requireCosmosChain(chainId);
     if (chainInfo.hideInUI) {
       throw new Error("Can't sign for hidden chain");
     }
@@ -586,7 +718,7 @@ export class KeyRingCosmosService {
       throw new Error("Permission Rejected");
     }
 
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const chainInfo = this.requireCosmosChain(chainId);
     if (chainInfo.hideInUI) {
       throw new Error("Can't sign for hidden chain");
     }
@@ -683,6 +815,7 @@ export class KeyRingCosmosService {
     signer: string,
     signDoc: StdSignDoc
   ): Promise<AminoSignResponse> {
+    this.requireCosmosChain(chainId);
     // TODO: 이 기능은 ledger에서는 사용할 수 없고 어케 이 문제를 해결할지도 아직 명확하지 않음.
     const isValidExecute = (() => {
       const chainIdentifier = ChainIdHelper.parse(chainId).identifier;
@@ -723,7 +856,7 @@ export class KeyRingCosmosService {
       throw new Error("Permission Rejected");
     }
 
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const chainInfo = this.requireCosmosChain(chainId);
     if (chainInfo.hideInUI) {
       throw new Error("Can't sign for hidden chain");
     }
@@ -848,7 +981,12 @@ export class KeyRingCosmosService {
       isADR36WithString?: boolean;
     }
   ): Promise<AminoSignResponse> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    // Same authority fence as signAmino — captured before preparation,
+    // re-checked before signing/accepting a hardware signature and before the
+    // result is returned.
+    const assertRequestAuthority =
+      this.keyRingService.captureSignRequestAuthority();
+    const chainInfo = this.requireCosmosChain(chainId);
     if (chainInfo.hideInUI) {
       throw new Error("Can't sign for hidden chain");
     }
@@ -876,6 +1014,7 @@ export class KeyRingCosmosService {
     if (signer !== bech32Address) {
       throw new Error("Signer mismatched");
     }
+    assertRequestAuthority();
 
     const signDoc = makeADR36AminoSignDoc(signer, data);
     return await this.interactionService.waitApproveV2(
@@ -891,6 +1030,7 @@ export class KeyRingCosmosService {
         pubKey: key.pubKey,
         signOptions,
         keyType: keyInfo.type,
+        keyId: keyInfo.id,
         keyInsensitive: keyInfo.insensitive,
       },
       async (res: { newSignDoc: StdSignDoc; signature?: Uint8Array }) => {
@@ -902,6 +1042,7 @@ export class KeyRingCosmosService {
 
         let signature: Uint8Array;
 
+        assertRequestAuthority();
         if (keyInfo.type === "ledger" || keyInfo.type === "keystone") {
           if (!res.signature || res.signature.length === 0) {
             throw new Error("Frontend should provide signature");
@@ -930,6 +1071,7 @@ export class KeyRingCosmosService {
           isADR36SignDoc: true,
         });
 
+        assertRequestAuthority();
         return {
           signed: newSignDoc,
           signature: encodeSecp256k1Signature(key.pubKey, signature),
@@ -947,7 +1089,10 @@ export class KeyRingCosmosService {
     signDoc: SignDoc,
     signOptions: KeplrSignOptions
   ): Promise<DirectSignResponse> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    // Authority fence captured before preparation; see signAmino.
+    const assertRequestAuthority =
+      this.keyRingService.captureSignRequestAuthority();
+    const chainInfo = this.requireCosmosChain(chainId);
     if (chainInfo.hideInUI) {
       throw new Error("Can't sign for hidden chain");
     }
@@ -975,6 +1120,7 @@ export class KeyRingCosmosService {
     if (signer !== bech32Address) {
       throw new Error("Signer mismatched");
     }
+    assertRequestAuthority();
 
     return await this.interactionService.waitApproveV2(
       env,
@@ -989,6 +1135,7 @@ export class KeyRingCosmosService {
         pubKey: key.pubKey,
         signOptions,
         keyType: keyInfo.type,
+        keyId: keyInfo.id,
         keyInsensitive: keyInfo.insensitive,
       },
       async (res: { newSignDocBytes: Uint8Array; signature?: Uint8Array }) => {
@@ -997,6 +1144,7 @@ export class KeyRingCosmosService {
 
         let signature: Uint8Array;
 
+        assertRequestAuthority();
         // XXX: 참고로 어차피 현재 ledger app이 direct signing을 지원하지 않는다. 그냥 일단 처리해놓은 것.
         if (keyInfo.type === "ledger" || keyInfo.type === "keystone") {
           if (!res.signature || res.signature.length === 0) {
@@ -1044,6 +1192,7 @@ export class KeyRingCosmosService {
           console.log(e);
         }
 
+        assertRequestAuthority();
         return {
           signed: {
             ...newSignDoc,
@@ -1118,6 +1267,7 @@ export class KeyRingCosmosService {
   ): Promise<{
     txHash: string;
   }> {
+    this.requireCosmosChain(chainId);
     const useEthereumSign =
       this.chainsService
         .getChainInfoOrThrow(chainId)
@@ -1296,6 +1446,7 @@ export class KeyRingCosmosService {
   ): Promise<{
     gasUsed: number;
   }> {
+    this.requireCosmosChain(chainId);
     const key = await this.getKey(vaultId, chainId);
     const bech32Address = key.bech32Address;
 
@@ -1374,7 +1525,7 @@ export class KeyRingCosmosService {
     signer: string,
     signDoc: SignDoc
   ): Promise<DirectSignResponse> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const chainInfo = this.requireCosmosChain(chainId);
     const isEthermintLike = KeyRingService.isEthermintLike(chainInfo);
 
     const keyInfo = this.keyRingService.getKeyInfo(vaultId);
@@ -1446,7 +1597,10 @@ export class KeyRingCosmosService {
       "preferNoSetFee" | "disableBalanceCheck"
     >
   ): Promise<DirectAuxSignResponse> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    // Authority fence captured before preparation; see signAmino.
+    const assertRequestAuthority =
+      this.keyRingService.captureSignRequestAuthority();
+    const chainInfo = this.requireCosmosChain(chainId);
     if (chainInfo.hideInUI) {
       throw new Error("Can't sign for hidden chain");
     }
@@ -1474,6 +1628,7 @@ export class KeyRingCosmosService {
     if (signer !== bech32Address) {
       throw new Error("Signer mismatched");
     }
+    assertRequestAuthority();
 
     return await this.interactionService.waitApproveV2(
       env,
@@ -1493,6 +1648,7 @@ export class KeyRingCosmosService {
           preferNoSetFee: true,
         },
         keyType: keyInfo.type,
+        keyId: keyInfo.id,
         keyInsensitive: keyInfo.insensitive,
       },
       async (res: { newSignDocBytes: Uint8Array; signature?: Uint8Array }) => {
@@ -1501,6 +1657,7 @@ export class KeyRingCosmosService {
 
         let signature: Uint8Array;
 
+        assertRequestAuthority();
         // XXX: 참고로 어차피 현재 ledger app이 direct signing을 지원하지 않는다. 그냥 일단 처리해놓은 것.
         if (keyInfo.type === "ledger" || keyInfo.type === "keystone") {
           if (!res.signature || res.signature.length === 0) {
@@ -1530,6 +1687,7 @@ export class KeyRingCosmosService {
           msgTypes,
         });
 
+        assertRequestAuthority();
         return {
           signed: {
             ...newSignDoc,
@@ -1587,7 +1745,7 @@ export class KeyRingCosmosService {
     data: Uint8Array,
     signature: StdSignature
   ): Promise<boolean> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const chainInfo = this.requireCosmosChain(chainId);
     const isEthermintLike = KeyRingService.isEthermintLike(chainInfo);
 
     const key = await this.getKey(vaultId, chainId);
@@ -1655,7 +1813,12 @@ export class KeyRingCosmosService {
     signDoc: StdSignDoc,
     signOptions: KeplrSignOptions
   ): Promise<AminoSignResponse> {
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    // Authority fence captured before preparation; see signAmino. The
+    // hardware signature this producer accepts is refused once the session or
+    // the owning wallet changed.
+    const assertRequestAuthority =
+      this.keyRingService.captureSignRequestAuthority();
+    const chainInfo = this.requireCosmosChain(chainId);
     if (chainInfo.hideInUI) {
       throw new Error("Can't sign for hidden chain");
     }
@@ -1719,6 +1882,7 @@ export class KeyRingCosmosService {
     if (signer !== bech32Address) {
       throw new Error("Signer mismatched");
     }
+    assertRequestAuthority();
 
     return await this.interactionService.waitApproveV2(
       env,
@@ -1734,6 +1898,7 @@ export class KeyRingCosmosService {
         signOptions,
         eip712,
         keyType: keyInfo.type,
+        keyId: keyInfo.id,
         keyInsensitive: keyInfo.insensitive,
       },
       async (res: { newSignDoc: StdSignDoc; signature?: Uint8Array }) => {
@@ -1744,6 +1909,7 @@ export class KeyRingCosmosService {
           memo: escapeHTML(newSignDoc.memo),
         };
 
+        assertRequestAuthority();
         if (!res.signature || res.signature.length === 0) {
           throw new Error("Frontend should provide signature");
         }
@@ -1760,6 +1926,7 @@ export class KeyRingCosmosService {
           msgTypes,
         });
 
+        assertRequestAuthority();
         return {
           signed: newSignDoc,
           signature: {
@@ -1783,6 +1950,7 @@ export class KeyRingCosmosService {
     signedMessage: string;
     signature: StdSignature;
   }> {
+    this.requireCosmosChain(chainId);
     const parsed = JSON.parse(Buffer.from(message, "base64").toString());
     if (
       parsed.chainId !== this.chainsService.getChainInfoOrThrow(chainId).chainId
@@ -1811,7 +1979,7 @@ export class KeyRingCosmosService {
 
     const vaultId = this.keyRingService.selectedVaultId;
 
-    const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+    const chainInfo = this.requireCosmosChain(chainId);
     const isEthermintLike = KeyRingService.isEthermintLike(chainInfo);
     const forceEVMLedger = chainInfo.features?.includes(
       "force-enable-evm-ledger"
@@ -1903,6 +2071,9 @@ export class KeyRingCosmosService {
       signature: Uint8Array;
     }[]
   > {
+    this.requireCosmosChain(chainId);
+    for (const addressChainId of addressChainIds)
+      this.requireCosmosChain(addressChainId);
     const interactionInfo = {
       chainId,
       owner,
@@ -1918,7 +2089,7 @@ export class KeyRingCosmosService {
 
     {
       // Do this on other code block to avoid variable conflict.
-      const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+      const chainInfo = this.requireCosmosChain(chainId);
       if (chainInfo.hideInUI) {
         throw new Error("Can't sign for hidden chain");
       }
@@ -1942,7 +2113,7 @@ export class KeyRingCosmosService {
     const salt = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
 
     for (const chainId of addressChainIds) {
-      const chainInfo = this.chainsService.getChainInfoOrThrow(chainId);
+      const chainInfo = this.requireCosmosChain(chainId);
 
       const key = await this.getKey(vaultId, chainId);
 
@@ -2049,6 +2220,7 @@ Salt: ${salt}`;
     chainId: string,
     memo: string
   ): Promise<Uint8Array> {
+    this.requireCosmosChain(chainId);
     const _sig = await this.keyRingService.sign(
       chainId,
       this.keyRingService.selectedVaultId,
@@ -2076,10 +2248,7 @@ Salt: ${salt}`;
       newEnabledChains: ReadonlyArray<string>;
     }[]
   > {
-    const chainInfo = this.chainsService.getChainInfo(chainId);
-    if (!chainInfo) {
-      throw new Error("ChainInfo not found");
-    }
+    const chainInfo = this.requireCosmosChain(chainId);
 
     if (!bech32Address) {
       throw new Error("Bech32Address is empty");
@@ -2110,13 +2279,13 @@ Salt: ${salt}`;
           if (
             this.keyRingService.needKeyCoinTypeFinalize(keyInfo.id, chainId)
           ) {
-            this.keyRingService.finalizeKeyCoinType(
+            await this.keyRingService.finalizeKeyCoinType(
               keyInfo.id,
               chainId,
               chainInfo.bip44.coinType
             );
           }
-          this.chainsUIService.enableChain(keyInfo.id, chainId);
+          await this.chainsUIService.enableChain(keyInfo.id, chainId);
 
           changedVaults.add(keyInfo.id);
         }
@@ -2153,37 +2322,26 @@ Salt: ${salt}`;
     const accSeq = `${sender}/${sequence}`;
 
     const txTracer = new TendermintTxTracer(chainInfo.rpc, "/websocket");
-    txTracer.addEventListener("error", () => {
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timeout);
       try {
         txTracer.close();
       } catch {
-        // noop
+        // Best-effort cleanup for telemetry.
       }
-    });
-    txTracer.addEventListener("close", () => {
-      try {
-        txTracer.close();
-      } catch {
-        // noop
-      }
-    });
-    setTimeout(() => {
-      try {
-        txTracer.close();
-      } catch {
-        // noop
-      }
-    }, 5 * 60 * 1000);
+    };
+    const timeout = setTimeout(close, 5 * 60 * 1000);
+    txTracer.addEventListener("error", close);
+    txTracer.addEventListener("close", close);
     txTracer
       .traceTx({
         "tx.acc_seq": accSeq,
       })
       .then((res) => {
-        try {
-          txTracer.close();
-        } catch {
-          // noop
-        }
+        close();
 
         if (!res) {
           return;
@@ -2208,7 +2366,7 @@ Salt: ${salt}`;
             }
           }
         }
-      });
+      }, close);
   }
 
   // XXX: There are other way to handle tx with ethermint on ledger.

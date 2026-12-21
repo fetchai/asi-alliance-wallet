@@ -10,7 +10,7 @@ import {
   StackActions,
   useNavigation,
 } from "@react-navigation/native";
-import { Platform, Text, View, ViewStyle } from "react-native";
+import { StyleSheet, Platform, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { RectButton } from "components/rect-button";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,6 +25,7 @@ import { EmptyView } from "components/new/empty";
 import { titleCase } from "utils/format/format";
 import { Button } from "components/button";
 import { InputCardView } from "components/new/card-view/input-card";
+import { flowResult } from "mobx";
 
 export const DrawerContent: FunctionComponent<DrawerContentComponentProps> =
   observer((props) => {
@@ -150,19 +151,26 @@ export const DrawerContent: FunctionComponent<DrawerContentComponentProps> =
                   key={chainInfo.chainId}
                   borderRadius={12}
                   backgroundBlur={false}
-                  containerStyle={
-                    [
-                      style.flatten(["margin-y-2", "background-color-gray-5"]),
-                      selected ? { backgroundColor: "#e0fedd" } : null,
-                    ] as ViewStyle
-                  }
+                  containerStyle={StyleSheet.flatten<ViewStyle>([
+                    style.flatten(["margin-y-2", "background-color-gray-5"]),
+                    selected ? { backgroundColor: "#e0fedd" } : null,
+                  ])}
                 >
                   <RectButton
                     onPress={() => {
                       setSearch("");
-                      chainStore.selectChain(chainInfo.chainId);
-                      chainStore.saveLastViewChainId();
-                      navigation.dispatch(DrawerActions.closeDrawer());
+                      void flowResult(
+                        chainStore.selectChainAndPersist(chainInfo.chainId)
+                      )
+                        .then(() => {
+                          navigation.dispatch(DrawerActions.closeDrawer());
+                        })
+                        .catch((error) => {
+                          console.warn(
+                            "[Drawer] Failed to switch network:",
+                            error
+                          );
+                        });
                     }}
                     style={
                       style.flatten([

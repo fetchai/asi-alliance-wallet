@@ -38,6 +38,11 @@ export const StoreProvider: FunctionComponent<PropsWithChildren> = ({
   }, [stores.analyticsStore]);
 
   useEffect(() => {
+    stores.addressCacheSyncManager.start();
+    return () => stores.addressCacheSyncManager.dispose();
+  }, [stores]);
+
+  useEffect(() => {
     // XXX: side panel 기능이 추가되면서 extension UI가 여러개 존재할 수 있게 되었기 때문에
     //      다른 UI에서의 상태변화에 따라서 현재 UI에서도 상태변화를 맞춰줘야할 필요가 생겼다.
     //      원래 팝업에서는 이런 경우가 사실상 발생하기 어려웠기 때문에 이런걸 따로 처리할 구조를 가지고 있지 않았다.
@@ -45,6 +50,7 @@ export const StoreProvider: FunctionComponent<PropsWithChildren> = ({
     const disposal1 = addGlobalEventListener(
       "keplr_keyring_changed",
       async () => {
+        stores.addressCacheSyncManager.invalidate();
         await stores.keyRingStore.refreshKeyRingStatus();
         await stores.chainStore.updateEnabledChainIdentifiersFromBackground();
 
@@ -138,15 +144,9 @@ export const StoreProvider: FunctionComponent<PropsWithChildren> = ({
     const disposal5 = addGlobalEventListener(
       "keplr_suggested_chain_added",
       async () => {
-        const current = stores.chainStore.current;
-        const selectedChainId = stores.chainStore.selectedChainId;
         await stores.keyRingStore.refreshKeyRingStatus();
         await stores.chainStore.updateChainInfosFromBackground();
         await stores.chainStore.updateEnabledChainIdentifiersFromBackground();
-        if (current.chainId !== selectedChainId) {
-          await stores.chainStore.selectChain(selectedChainId);
-          await stores.chainStore.saveLastViewChainId();
-        }
       }
     );
 
@@ -162,6 +162,7 @@ export const StoreProvider: FunctionComponent<PropsWithChildren> = ({
     const disposal7 = addGlobalEventListener(
       "keplr_keyring_locked",
       async () => {
+        stores.addressCacheSyncManager.invalidate(true);
         await stores.keyRingStore.refreshKeyRingStatus();
       }
     );

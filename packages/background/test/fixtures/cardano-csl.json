@@ -1,0 +1,27 @@
+{
+  "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+  "source": "Public BIP39 zero 256-bit entropy; expected independently via installed Emurgo CSL nodejs, CIP1852 m/1852h/1815h/account h/0/0 and /2/0, empty passphrase; before candidate implementation",
+  "cslVersion": "11.5.0",
+  "fixtures": [
+    {
+      "accountIndex": 0,
+      "chainId": "cardano-mainnet",
+      "address": "addr1qyqt0pru382hy9vjlsxv3ye02z50sfvt8xunscg5pgden77z73dpdfng2ctw2ekqplqgrljelz7h4dneac27nn3qx3rqrhqvwd"
+    },
+    {
+      "accountIndex": 0,
+      "chainId": "cardano-preprod",
+      "address": "addr_test1qqqt0pru382hy9vjlsxv3ye02z50sfvt8xunscg5pgden77z73dpdfng2ctw2ekqplqgrljelz7h4dneac27nn3qx3rqqpavzj"
+    },
+    {
+      "accountIndex": 1,
+      "chainId": "cardano-mainnet",
+      "address": "addr1q8xchm0g4la6hqfd9wq6vuuldx7l20az52t7lvgpgujr8pvwmpzru5kuf4mpmvtaf0hlsjtz7t4r2h7tj9v3c02dhljqvcak4k"
+    },
+    {
+      "accountIndex": 1,
+      "chainId": "cardano-preprod",
+      "address": "addr_test1qrxchm0g4la6hqfd9wq6vuuldx7l20az52t7lvgpgujr8pvwmpzru5kuf4mpmvtaf0hlsjtz7t4r2h7tj9v3c02dhljq0wqkef"
+    }
+  ]
+}

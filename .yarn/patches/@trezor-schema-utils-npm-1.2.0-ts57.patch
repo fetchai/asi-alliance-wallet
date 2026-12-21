@@ -1,0 +1,12 @@
+diff --git a/lib/custom-types/keyof-enum.d.ts b/lib/custom-types/keyof-enum.d.ts
+--- a/lib/custom-types/keyof-enum.d.ts
++++ b/lib/custom-types/keyof-enum.d.ts
+@@ -2,7 +2,7 @@
+ type UnionToIntersection<U> = (U extends unknown ? (arg: U) => 0 : never) extends (arg: infer I) => 0 ? I : never;
+ type LastInUnion<U> = UnionToIntersection<U extends unknown ? (x: U) => 0 : never> extends (x: infer L) => 0 ? L : never;
+ type ObjectKeysToTuple<T, Last = LastInUnion<keyof T>> = [T] extends [never] ? [] : [Last] extends [never] ? [] : Last extends string | number ? [...ObjectKeysToTuple<Omit<T, Last>>, TLiteral<Last>] : [];
+-export interface TKeyOfEnum<T extends Record<string, string | number>> extends TUnion<ObjectKeysToTuple<T>> {
++export interface TKeyOfEnum<T extends Record<string, string | number>> extends TUnion<ObjectKeysToTuple<T> extends infer Keys extends TLiteral<string | number>[] ? Keys : never> {
+     [Hint]: 'KeyOfEnum';
+ }
+ export declare class KeyofEnumBuilder extends JavaScriptTypeBuilder {

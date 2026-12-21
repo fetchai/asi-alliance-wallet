@@ -1,5 +1,6 @@
 import {
   EnvProducer,
+  EthereumProviderRpcError,
   KeplrError as WalletError,
   MessageSender,
   Result,
@@ -14,6 +15,24 @@ export class RNRouterBase extends Router {
     protected readonly eventEmitter: EventEmitter
   ) {
     super(envProducer);
+  }
+
+  public override async listen(
+    port: string,
+    initFn?: () => Promise<void>
+  ): Promise<void> {
+    if (!initFn) {
+      return super.listen(port);
+    }
+
+    // The shared Router waits on a resolve-only promise. Use the actual
+    // initialization promise here so queued native requests also see failure.
+    this.port = port;
+    this._isInitialized = false;
+    this._initWaiter = Promise.resolve().then(initFn);
+    this.attachHandler();
+    await this._initWaiter;
+    this._isInitialized = true;
   }
 
   protected attachHandler(): void {
@@ -52,6 +71,10 @@ export class RNRouterBase extends Router {
             module: e.module,
             message: e.message || e.toString(),
           },
+        });
+      } else if (e instanceof EthereumProviderRpcError) {
+        sender.resolver({
+          error: { code: e.code, message: e.message, data: e.data },
         });
       } else if (e) {
         sender.resolver({

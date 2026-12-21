@@ -1,3 +1,4 @@
+import type { DimensionValue } from "react-native";
 import { StyleBuilderColorDefinitions } from "./color";
 import { StyleBuilderPaddingDefinitions } from "./padding";
 import { StyleBuilderMarginDefinitions } from "./margin";
@@ -19,10 +20,10 @@ export const StaticStyles = {
 export type StyleBuilderDefinitions<
   Custom extends Record<string, unknown>,
   Colors extends Record<string, string>,
-  Widths extends Record<string, string | number>,
-  Heights extends Record<string, string | number>,
-  PaddingSizes extends Record<string, string | number>,
-  MarginSizes extends Record<string, string | number>,
+  Widths extends Record<string, DimensionValue>,
+  Heights extends Record<string, DimensionValue>,
+  PaddingSizes extends Record<string, DimensionValue>,
+  MarginSizes extends Record<string, DimensionValue>,
   BorderWidths extends Record<string, number>,
   BorderRadiuses extends Record<string, number>,
   Opacities extends Record<string, number>

@@ -149,15 +149,20 @@ export class ChainSuggestStore {
   }
 
   async approveWithProceedNext(
-    ids: string | string[],
+    ids: string[],
     chainInfo: ChainInfoWithSuggestedOptions,
     afterFn: (proceedNext: boolean) => void | Promise<void>
   ) {
     await this.interactionStore.approveWithProceedNextV2(
       ids,
       chainInfo,
-      afterFn
+      afterFn,
+      { requireCompletion: true }
     );
+  }
+
+  proceedAfterApprovalFailure(): boolean {
+    return this.interactionStore.proceedToNextInteraction();
   }
 
   async rejectWithProceedNext(

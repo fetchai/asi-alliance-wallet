@@ -1,4 +1,10 @@
-import React, { FunctionComponent, useEffect, useMemo, useState } from "react";
+import React, {
+  FunctionComponent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import style from "./style.module.scss";
 
@@ -11,6 +17,8 @@ import { FormattedMessage } from "react-intl";
 import { useNavigate } from "react-router";
 import { observer } from "mobx-react-lite";
 import {
+  InsufficientFeeError,
+  NotLoadedFeeError,
   useFeeConfig,
   useMemoConfig,
   useSignDocAmountConfig,
@@ -18,7 +26,15 @@ import {
   useZeroAllowedGasConfig,
 } from "@keplr-wallet/hooks";
 import { ADR36SignDocDetailsTab } from "./adr-36";
-import { ChainIdHelper } from "@keplr-wallet/cosmos";
+import {
+  prepareSignRequest,
+  assertSignRequestCurrent,
+} from "./prepare-sign-request";
+import {
+  captureRequestedOwner,
+  KEYRING_NOT_READY,
+  rejectTargetForRenderedRequest,
+} from "../../utils/requested-chain";
 import { unescapeHTML } from "@keplr-wallet/common";
 import { Dropdown } from "@components-v2/dropdown";
 import { TabsPanel } from "@components-v2/tabs/tabsPanel-2";
@@ -41,10 +57,109 @@ import {
 } from "@keplr-wallet/background/build/ledger/types";
 import { useInteractionInfo } from "@hooks/interaction";
 import { useUnmount } from "@hooks/use-unmount";
-import { handleCosmosPreSign } from "./utils/handle-cosmos-sign";
+import {
+  getCosmosKeystoneSignBytes,
+  handleCosmosPreSign,
+  PreSignOptions,
+} from "./utils/handle-cosmos-sign";
+import {
+  KeystoneQRCancelled,
+  useKeystoneQRApproval,
+} from "./keystone-qr-approval";
 import { handleExternalInteractionWithNoProceedNext } from "@utils/side-panel";
 
+// The interaction snapshot has not been fetched from background yet. Like
+// keyring hydration this is a loading state, never a terminal error.
+const INTERACTION_NOT_READY = "interaction_not_ready";
+
 export const SignPageV2: FunctionComponent = observer(() => {
+  const { chainStore, signInteractionStore, keyRingStore } = useStore();
+  const captured = signInteractionStore.waitingRequest;
+  const validateOwner = useMemo(
+    () =>
+      captured
+        ? captureRequestedOwner(keyRingStore, {
+            keyId: captured.data.keyId,
+            keyType: captured.data.keyType,
+          })
+        : undefined,
+    [captured?.id, keyRingStore]
+  );
+  useEffect(
+    () => (validateOwner ? validateOwner.observe() : undefined),
+    [validateOwner]
+  );
+  // Reject is bound to the request this render shows: its id, type and chain.
+  // A handler kept from an older render compares its own rendered request with
+  // the live one and skips a replacement, so the successor is never rejected by
+  // the window that rendered its predecessor. Once the successor is rendered,
+  // rejecting it works normally.
+  const renderedRequest = captured
+    ? {
+        id: captured.id,
+        type: captured.type,
+        chainId: captured.data.chainId,
+      }
+    : undefined;
+  const rejectCaptured = () => {
+    const current = signInteractionStore.waitingRequest;
+    const target = rejectTargetForRenderedRequest(
+      renderedRequest,
+      current
+        ? {
+            id: current.id,
+            type: current.type,
+            chainId: current.data.chainId,
+          }
+        : undefined
+    );
+    if (target)
+      void signInteractionStore.rejectWithProceedNext(target, () => {});
+  };
+  try {
+    if (!captured && !signInteractionStore.isInitialized)
+      throw new Error(INTERACTION_NOT_READY);
+    const request = prepareSignRequest(
+      chainStore.chainInfos,
+      signInteractionStore.waitingData
+    );
+    if (!validateOwner) throw new Error("missing_request");
+    validateOwner();
+    return (
+      <RequestedSignPage
+        key={request.id}
+        request={request}
+        validateOwner={validateOwner}
+      />
+    );
+  } catch (error) {
+    const message = String((error as Error).message);
+    if (message === KEYRING_NOT_READY || message === INTERACTION_NOT_READY) {
+      return (
+        <div role="status" data-testid="sign-request-loading">
+          <i className="fas fa-spinner fa-spin fa-2x text-gray" />
+          <button onClick={rejectCaptured}>Reject request</button>
+        </div>
+      );
+    }
+    return (
+      <div role="alert">
+        {message}
+        <button onClick={rejectCaptured}>Reject request</button>
+      </div>
+    );
+  }
+});
+
+const RequestedSignPage: FunctionComponent<{
+  request: {
+    readonly id: string;
+    readonly requestedChainId: string;
+    readonly chainInfo: ReturnType<typeof useStore>["chainStore"]["current"];
+  };
+  validateOwner: () => void;
+}> = observer(({ request: initialRequest, validateOwner }) => {
+  const [request] = useState(() => initialRequest);
   const navigate = useNavigate();
   const {
     chainStore,
@@ -54,7 +169,23 @@ export const SignPageV2: FunctionComponent = observer(() => {
     queriesStore,
     ledgerInitStore,
   } = useStore();
-  const current = chainStore.current;
+  const current = request.chainInfo;
+  const validate = () => {
+    validateOwner();
+    assertSignRequestCurrent(request, signInteractionStore.waitingData);
+  };
+  const isCurrent = () => {
+    try {
+      validate();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const rejectCaptured = async () => {
+    if (isCurrent())
+      await signInteractionStore.rejectWithProceedNext(request.id, () => {});
+  };
   // If the preferNoSetFee or preferNoSetMemo in sign options is true,
   // don't show the fee buttons/memo input by default
   // But, the sign options would be removed right after the users click the approve/reject button.
@@ -77,19 +208,14 @@ export const SignPageV2: FunctionComponent = observer(() => {
       if (needSetIsProcessing) {
         setIsProcessing(true);
       }
-      signInteractionStore.rejectAll();
+      void rejectCaptured();
     },
     onUnmount: async () => {
-      if (signInteractionStore?.waitingData) {
-        signInteractionStore.rejectWithProceedNext(
-          signInteractionStore.waitingData?.id,
-          () => {}
-        );
-      }
+      await rejectCaptured();
     },
   });
 
-  const accountInfo = accountStore.getAccount(chainStore.current.chainId);
+  const accountInfo = accountStore.getAccount(current.chainId);
   const [signer, setSigner] = useState("");
   const [origin, setOrigin] = useState<string | undefined>();
   const [isADR36WithString, setIsADR36WithString] = useState<
@@ -143,7 +269,7 @@ export const SignPageV2: FunctionComponent = observer(() => {
   useEffect(() => {
     if (signInteractionStore.waitingData) {
       const data = signInteractionStore.waitingData;
-      chainStore.selectChain(data.data.chainId);
+      if (!isCurrent()) return;
       if (data.data.signDocWrapper.isADR36SignDoc) {
         setIsADR36WithString(
           data.data.mode === "amino" &&
@@ -228,32 +354,7 @@ export const SignPageV2: FunctionComponent = observer(() => {
     signInteractionStore.waitingData,
   ]);
 
-  const currentChainId = chainStore.current.chainId;
-  const currentChainIdentifier = useMemo(
-    () => ChainIdHelper.parse(currentChainId).identifier,
-    [currentChainId]
-  );
-  const selectedChainId = chainStore.selectedChainId;
-  const selectedChainIdentifier = useMemo(
-    () => ChainIdHelper.parse(selectedChainId).identifier,
-    [selectedChainId]
-  );
-
-  // Check that the request is delivered
-  // and the chain is selected properly.
-  // The chain store loads the saved chain infos including the suggested chain asynchronously on init.
-  // So, it can be different the current chain and the expected selected chain for a moment.
-  const isLoaded =
-    (() => {
-      if (!signDocHelper.signDocWrapper) {
-        return false;
-      }
-
-      return currentChainIdentifier === selectedChainIdentifier;
-    })() ||
-    signInteractionStore.isObsoleteInteractionApproved(
-      signInteractionStore?.waitingData?.id
-    );
+  const isLoaded = isCurrent() && !!signDocHelper.signDocWrapper;
 
   // If this is undefined, show the chain name on the header.
   // If not, show the alternative title.
@@ -276,6 +377,59 @@ export const SignPageV2: FunctionComponent = observer(() => {
     return memoConfig.error != null || feeConfig.error != null;
   })();
 
+  // The Approve button is gated by memoConfig.error/feeConfig.error, and FeeConfig
+  // keeps its own balance check. Explain the block to the user instead of silently
+  // disabling the button (loading / balance-query failure / insufficient balance).
+  const approveBlockReason = (() => {
+    if (!approveIsDisabled) {
+      return undefined;
+    }
+    if (
+      !signDocHelper.signDocWrapper ||
+      signDocHelper.signDocWrapper.isADR36SignDoc
+    ) {
+      return undefined;
+    }
+    if (memoConfig.error) {
+      return String(memoConfig.error.message);
+    }
+    const feeError = feeConfig.error;
+    if (!feeError) {
+      return undefined;
+    }
+    if (feeError instanceof NotLoadedFeeError) {
+      // NotLoadedFeeError also covers other pending fee data (fee primitives,
+      // spot price), not only the balance query — keep the wording about the fee.
+      return <FormattedMessage id="sign.approve.blocked.checking-fee" />;
+    }
+    if (feeError instanceof InsufficientFeeError) {
+      // A failed balance query also surfaces as InsufficientFeeError because the
+      // unavailable balance compares as zero. Distinguish it from a real shortfall.
+      const balanceQueryError = (() => {
+        try {
+          const feeDenom = feeConfig.fee?.currency.coinMinimalDenom;
+          if (!feeDenom) {
+            return false;
+          }
+          const bal = queriesStore
+            .get(current.chainId)
+            .queryBalances.getQueryBech32Address(feeConfig.sender)
+            .balances.find((bal) => bal.currency.coinMinimalDenom === feeDenom);
+          return Boolean(bal?.error);
+        } catch {
+          return false;
+        }
+      })();
+      if (balanceQueryError) {
+        return (
+          <FormattedMessage id="sign.approve.blocked.balance-query-failed" />
+        );
+      }
+      return <FormattedMessage id="input.fee.error.insufficient" />;
+    }
+    return String(feeError.message);
+  })();
+
   const [isOpen, setIsOpen] = useState(true);
   const isADR36SignDoc =
     signDocHelper.signDocWrapper && signDocHelper.signDocWrapper.isADR36SignDoc;
@@ -285,12 +439,16 @@ export const SignPageV2: FunctionComponent = observer(() => {
       id: "Details",
       component: isADR36SignDoc ? (
         <ADR36SignDocDetailsTab
+          requestedChain={current}
           signDocWrapper={signDocHelper.signDocWrapper}
           isADR36WithString={isADR36WithString}
           origin={origin}
         />
       ) : (
         <DetailsTab
+          requestedChain={current}
+          requestedChainId={request.requestedChainId}
+          validateRequest={validate}
           signDocHelper={signDocHelper}
           memoConfig={memoConfig}
           feeConfig={feeConfig}
@@ -339,25 +497,81 @@ export const SignPageV2: FunctionComponent = observer(() => {
       : "320px";
   }
 
+  const keystoneQR = useKeystoneQRApproval();
+  const keystoneApproving = useRef(false);
+  const [keystoneError, setKeystoneError] = useState<string>();
+
   const approve = async () => {
+    if (!isCurrent() || keystoneApproving.current) return;
     const interactionData = signInteractionStore.waitingData;
-    if (signDocHelper.signDocWrapper && interactionData) {
-      let presignOptions;
+    const signDocWrapper = signDocHelper.signDocWrapper;
+    if (signDocWrapper && interactionData) {
+      const isKeystone = interactionData.data.keyType === "keystone";
+      let presignOptions: PreSignOptions | undefined;
+      let validateApproval = validate;
       try {
         setApproveButtonClicked(true);
-        if (interactionData.data.keyType === "ledger") {
+        if (isKeystone) {
+          keystoneApproving.current = true;
+          setKeystoneError(undefined);
+          const chain = chainStore.getChain(request.requestedChainId);
+          if (
+            chain.bip44.coinType === 60 ||
+            chain.hasFeature("eth-address-gen") ||
+            chain.hasFeature("eth-key-sign")
+          ) {
+            throw new Error("Keystone QR signing is unavailable for Ethermint");
+          }
+
+          const ownerId = keyRingStore.selectedKeyInfo?.id;
+          const original = interactionData.data;
+          const originalPayload = getCosmosKeystoneSignBytes(
+            original.signDocWrapper
+          );
+          const publicKey = Buffer.from(original.pubKey);
+          const effectivePayload = getCosmosKeystoneSignBytes(signDocWrapper);
+          validateApproval = () => {
+            keystoneQR.assertMounted();
+            validate();
+            if (keyRingStore.selectedKeyInfo?.id !== ownerId) {
+              throw new Error("wallet_changed");
+            }
+            const latest = signInteractionStore.waitingData?.data;
+            const effective = signDocHelper.signDocWrapper;
+            if (
+              !latest ||
+              latest.keyType !== "keystone" ||
+              latest.origin !== original.origin ||
+              latest.signer !== original.signer ||
+              !publicKey.equals(latest.pubKey) ||
+              latest.signDocWrapper.mode !== original.signDocWrapper.mode ||
+              latest.signDocWrapper.isDirectAux !==
+                original.signDocWrapper.isDirectAux ||
+              !originalPayload.equals(
+                getCosmosKeystoneSignBytes(latest.signDocWrapper)
+              ) ||
+              !effective ||
+              effective.mode !== signDocWrapper.mode ||
+              effective.isDirectAux !== signDocWrapper.isDirectAux ||
+              !effectivePayload.equals(getCosmosKeystoneSignBytes(effective)) ||
+              !effectivePayload.equals(
+                getCosmosKeystoneSignBytes(signDocWrapper)
+              )
+            ) {
+              throw new Error("The Keystone signing request changed");
+            }
+          };
+          presignOptions = {
+            scanQRCode: (ur) => keystoneQR.scanQRCode(ur, validateApproval),
+          };
+        } else if (interactionData.data.keyType === "ledger") {
           presignOptions = {
             useWebHID: ledgerInitStore.isWebHID,
             signEthPlainJSON: chainStore
-              .getChain(
-                signInteractionStore.waitingData?.data.chainId ??
-                  current.chainId
-              )
+              .getChain(current.chainId)
               .hasFeature("evm-ledger-sign-plain-json"),
           };
         }
-
-        const signDocWrapper = signDocHelper.signDocWrapper;
 
         const signature = await handleCosmosPreSign(
           interactionData,
@@ -365,6 +579,7 @@ export const SignPageV2: FunctionComponent = observer(() => {
           presignOptions
         );
 
+        validateApproval();
         if (interactionData.data.keyType === "ledger") {
           setLedgerInfo({
             isWarning: false,
@@ -402,9 +617,23 @@ export const SignPageV2: FunctionComponent = observer(() => {
           },
           {
             preDelay: 200,
+            validate: validateApproval,
           }
         );
       } catch (e) {
+        if (!isCurrent()) return;
+        if (isKeystone) {
+          try {
+            keystoneQR.assertMounted();
+          } catch {
+            return;
+          }
+          setApproveButtonClicked(false);
+          if (!(e instanceof KeystoneQRCancelled)) {
+            setKeystoneError(e instanceof Error ? e.message : String(e));
+          }
+          return;
+        }
         console.log(e);
 
         setApproveButtonClicked(false);
@@ -426,9 +655,13 @@ export const SignPageV2: FunctionComponent = observer(() => {
             ),
           });
         }
+      } finally {
+        if (isKeystone) keystoneApproving.current = false;
       }
     }
   };
+
+  if (keystoneQR.dialog) return keystoneQR.dialog;
 
   return (
     <div>
@@ -443,6 +676,7 @@ export const SignPageV2: FunctionComponent = observer(() => {
               styleProp={{ height: "98%" }}
               title={"Confirm transaction"}
               closeClicked={() => {
+                void rejectCaptured();
                 if (window.history.length > 1) {
                   navigate(-1);
                 } else {
@@ -466,6 +700,16 @@ export const SignPageV2: FunctionComponent = observer(() => {
                     title={ledgerInfo.title}
                     ledgerError={ledgerInfo.ledgerError}
                   />
+                </div>
+              ) : null}
+              {keystoneError && <div role="alert">{keystoneError}</div>}
+              {approveBlockReason ? (
+                <div
+                  className={style["approve-block-reason"]}
+                  role="status"
+                  data-testid="approve-block-reason"
+                >
+                  {approveBlockReason}
                 </div>
               ) : null}
               <div className={style["buttons"]}>
@@ -498,7 +742,10 @@ export const SignPageV2: FunctionComponent = observer(() => {
                       height: "56px",
                     }}
                     disabled={
-                      approveIsDisabled || accountInfo.broadcastInProgress
+                      approveIsDisabled ||
+                      accountInfo.broadcastInProgress ||
+                      (keyRingStore.selectedKeyInfo?.type === "keystone" &&
+                        approveButtonClicked)
                     }
                     btnBgEnabled={true}
                     text={

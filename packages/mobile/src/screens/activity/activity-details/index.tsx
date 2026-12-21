@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import moment from "moment";
 import { DetailRows } from "screens/activity/activity-details/details-rows";
 import { useStyle } from "styles/index";
@@ -124,19 +124,17 @@ export const ActivityDetails = observer(() => {
               : "Error"
           }
           backgroundBlur={false}
-          textStyle={
-            [
-              style.flatten(
-                ["text-caption2"],
-                [
-                  details.status === "Success" || details.status === "Pending"
-                    ? "color-indigo-900"
-                    : "color-white",
-                ]
-              ),
-              { lineHeight: 14 },
-            ] as ViewStyle
-          }
+          textStyle={StyleSheet.flatten<TextStyle>([
+            style.flatten(
+              ["text-caption2"],
+              [
+                details.status === "Success" || details.status === "Pending"
+                  ? "color-indigo-900"
+                  : "color-white",
+              ]
+            ),
+            { lineHeight: 14 },
+          ])}
           containerStyle={
             style.flatten(
               ["padding-x-12", "margin-y-8"],

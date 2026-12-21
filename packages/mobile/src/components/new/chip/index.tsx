@@ -1,5 +1,11 @@
 import React, { FunctionComponent, ReactElement } from "react";
-import { View, Text, ViewStyle, TouchableOpacity } from "react-native";
+import {
+  StyleSheet,
+  View,
+  Text,
+  ViewStyle,
+  TouchableOpacity,
+} from "react-native";
 import { useStyle } from "styles/index";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 
@@ -29,18 +35,16 @@ export const ChipButton: FunctionComponent<{
         borderRadius={32}
         blurIntensity={blurIntensity}
         backgroundBlur={backgroundBlur}
-        containerStyle={
-          [
-            style.flatten([
-              "flex-row",
-              "items-center",
-              "justify-center",
-              "padding-x-12",
-              "padding-y-6",
-            ]),
-            containerStyle,
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "flex-row",
+            "items-center",
+            "justify-center",
+            "padding-x-12",
+            "padding-y-6",
+          ]),
+          containerStyle,
+        ])}
       >
         <Text
           style={[
@@ -51,9 +55,14 @@ export const ChipButton: FunctionComponent<{
           {text}
         </Text>
         <View
-          style={[style.flatten(["margin-left-6"]), iconStyle] as ViewStyle}
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["margin-left-6"]),
+            iconStyle,
+          ])}
         >
-          {icon}
+          {typeof icon === "function"
+            ? icon(style.get("color-white").color)
+            : icon}
         </View>
       </BlurBackground>
     </TouchableOpacity>

@@ -65,3 +65,16 @@
   padding: 10px;
   word-wrap: break-word;
 }
+
+.approve-block-reason {
+  position: fixed;
+  bottom: 76px;
+  width: 92%;
+  padding: 8px 12px;
+  color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.1);
+  border-radius: 8px;
+  font-size: 14px;
+  text-align: center;
+  z-index: 10;
+}

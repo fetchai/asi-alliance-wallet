@@ -1,16 +1,15 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, { FunctionComponent, useState } from "react";
 import { Card } from "@components-v2/card";
 import { SearchBar } from "@components-v2/search-bar";
-import { getFilteredWallets, isPureEvmChain } from "@utils/filters";
+import { getFilteredWallets } from "@utils/filters";
 import { formatAddress } from "@utils/format";
 import { observer } from "mobx-react-lite";
 import { useIntl } from "react-intl";
 import { useStore } from "../../stores";
 import style from "./style.module.scss";
-import { InExtensionMessageRequester } from "@keplr-wallet/router-extension";
-import { GetCosmosKeysForEachVaultSettledMsg } from "@keplr-wallet/background";
-import { BACKGROUND_PORT } from "@keplr-wallet/router";
 import { Skeleton } from "@components-v2/skeleton-loader";
+import { resolveWalletPickerItemState } from "../../utils/resolve-wallet-picker-item-state";
+import { useWalletPickerAddressSync } from "../keyring-dev/use-wallet-picker-address-sync";
 import { NoResults } from "@components-v2/no-results";
 import { getKeyInfoSocial, isPrivateKeyType } from "@utils/index";
 
@@ -22,50 +21,15 @@ interface YourWalletProps {
 export const YourWallets: FunctionComponent<YourWalletProps> = observer(
   ({ selectWalletFromList, onBackButton }) => {
     const [searchTerm, setSearchTerm] = useState("");
-    const [addressByVaultId, setAddressByVaultId] = useState<
-      Record<string, string>
-    >({});
+
     const intl = useIntl();
-    const { chainStore, keyRingStore } = useStore();
+    const { chainStore, keyRingStore, addressCacheSyncManager } = useStore();
 
     const chainId = chainStore.current.chainId;
 
-    const isEvm = isPureEvmChain(chainStore.current);
-
-    useEffect(() => {
-      const fetchAddresses = async () => {
-        if (keyRingStore.keyInfos.length === 0) {
-          setAddressByVaultId({});
-          return;
-        }
-
-        const requester = new InExtensionMessageRequester();
-        const msg = new GetCosmosKeysForEachVaultSettledMsg(
-          chainId,
-          keyRingStore.keyInfos.map((item) => item.id)
-        );
-
-        const settledResponse = await requester.sendMessage(
-          BACKGROUND_PORT,
-          msg
-        );
-
-        const next: Record<string, string> = {};
-        for (const item of settledResponse) {
-          if (item.status === "fulfilled" && item.value) {
-            const address = isEvm
-              ? item.value.ethereumHexAddress?.trim()
-              : item.value.bech32Address?.trim();
-            if (address) {
-              next[item.value.vaultId] = address;
-            }
-          }
-        }
-        setAddressByVaultId(next);
-      };
-
-      fetchAddresses();
-    }, [chainId, keyRingStore.keyInfos.length, isEvm]);
+    const { rowsById, canRetry, retry } = useWalletPickerAddressSync(
+      addressCacheSyncManager
+    );
 
     const getOptionIcon = (keyStore: any) => {
       if (keyStore.type === "ledger") {
@@ -90,6 +54,14 @@ export const YourWallets: FunctionComponent<YourWalletProps> = observer(
 
     return (
       <div className={style["container"]}>
+        {canRetry &&
+          Object.values(rowsById).some(
+            (row) => row.state === "error" || row.state === "stale"
+          ) && (
+            <button type="button" onClick={() => void retry()}>
+              Retry addresses
+            </button>
+          )}
         <SearchBar
           valuesArray={keyRingList}
           searchTerm={searchTerm}
@@ -97,7 +69,7 @@ export const YourWallets: FunctionComponent<YourWalletProps> = observer(
           filterFunction={getFilteredWallets}
           emptyContent={<NoResults />}
           disabled={keyRingList?.length === 0}
-          renderResult={(keyStore, i) => {
+          renderResult={(keyStore) => {
             const nameByChain = keyStore.insensitive?.keyRingMeta?.[
               "nameByChain"
             ]
@@ -113,7 +85,7 @@ export const YourWallets: FunctionComponent<YourWalletProps> = observer(
 
             return (
               <Card
-                key={i}
+                key={keyStore.id}
                 heading={
                   <React.Fragment>
                     {accountName}
@@ -129,18 +101,26 @@ export const YourWallets: FunctionComponent<YourWalletProps> = observer(
                   </React.Fragment>
                 }
                 subheading={
-                  addressByVaultId[keyStore.id] ? (
-                    formatAddress(addressByVaultId[keyStore.id])
-                  ) : (
+                  resolveWalletPickerItemState(rowsById[keyStore.id])
+                    .loading ? (
                     <Skeleton height="14px" width="100px" />
+                  ) : rowsById[keyStore.id]?.state === "ready" ? (
+                    formatAddress(rowsById[keyStore.id].address)
+                  ) : (
+                    <span role="status">
+                      {resolveWalletPickerItemState(rowsById[keyStore.id]).text}
+                    </span>
                   )
                 }
                 style={{
                   padding: "18px 16px",
                 }}
-                disabled={!addressByVaultId[keyStore.id]}
+                disabled={
+                  !resolveWalletPickerItemState(rowsById[keyStore.id]).clickable
+                }
                 onClick={async (e: any) => {
-                  const address = addressByVaultId[keyStore.id];
+                  const row = rowsById[keyStore.id];
+                  const address = row?.state === "ready" ? row.address : "";
                   if (address) {
                     e.preventDefault();
                     selectWalletFromList(address);

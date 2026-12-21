@@ -115,9 +115,8 @@ export class ExtensionRouter extends Router {
         return: result,
       };
     } catch (e: any) {
-      console.log(
-        `Failed to process msg ${message.type}: ${e?.message || e?.toString()}`
-      );
+      // Static diagnostic only: never inspect error or message values.
+      console.log("Failed to process router message");
       if (e instanceof KeplrError) {
         return Promise.resolve({
           error: {

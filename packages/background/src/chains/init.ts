@@ -15,6 +15,14 @@ import {
   SwitchNetworkByChainIdMsg,
   SetSelectedChainMsg,
   GetNetworkMsg,
+  GetNetworkProjectionMsg,
+  GetSignSwitchContextMsg,
+  SelectSelectedChainIfCurrentMsg,
+  SignSwitchOwnerStamp,
+  SelectSelectedChainMsg,
+  IssueSignSwitchTicketMsg,
+  GetSignSwitchTicketValidMsg,
+  ClearSignSwitchTicketMsg,
 } from "./messages";
 import { ROUTE } from "./constants";
 import { getHandler } from "./handler";
@@ -26,7 +34,8 @@ export function init(
   router: Router,
   chainService: ChainsService,
   permissionService: PermissionService,
-  permissionInteractiveService: PermissionInteractiveService
+  permissionInteractiveService: PermissionInteractiveService,
+  readSignSwitchOwner?: () => SignSwitchOwnerStamp
 ): void {
   router.registerMessage(PingMsg);
   router.registerMessage(GetChainInfosWithCoreTypesMsg);
@@ -43,8 +52,20 @@ export function init(
   router.registerMessage(SwitchNetworkByChainIdMsg);
   router.registerMessage(SetSelectedChainMsg);
   router.registerMessage(GetNetworkMsg);
+  router.registerMessage(GetNetworkProjectionMsg);
+  router.registerMessage(GetSignSwitchContextMsg);
+  router.registerMessage(SelectSelectedChainIfCurrentMsg);
+  router.registerMessage(SelectSelectedChainMsg);
+  router.registerMessage(IssueSignSwitchTicketMsg);
+  router.registerMessage(GetSignSwitchTicketValidMsg);
+  router.registerMessage(ClearSignSwitchTicketMsg);
   router.addHandler(
     ROUTE,
-    getHandler(chainService, permissionService, permissionInteractiveService)
+    getHandler(
+      chainService,
+      permissionService,
+      permissionInteractiveService,
+      readSignSwitchOwner
+    )
   );
 }

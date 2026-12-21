@@ -3,9 +3,11 @@ import React, { FunctionComponent } from "react";
 import { Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 
-export const LedgerErrorView: FunctionComponent<{
-  text: string;
-}> = ({ text, children }) => {
+export const LedgerErrorView: FunctionComponent<
+  React.PropsWithChildren<{
+    text: string;
+  }>
+> = ({ text, children }) => {
   const style = useStyle();
 
   return (

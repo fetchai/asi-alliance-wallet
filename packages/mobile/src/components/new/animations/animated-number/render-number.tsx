@@ -1,5 +1,5 @@
 import React from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import Animated, {
   withSpring,
   withTiming,
@@ -99,13 +99,11 @@ export function RenderNumber({
 
   return (
     <View
-      style={
-        [
-          style.flatten(["flex-row", "justify-center", "overflow-hidden"]),
-          { height: fontSizeValue * 1.0 },
-          containerStyle,
-        ] as ViewStyle
-      }
+      style={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["flex-row", "justify-center", "overflow-hidden"]),
+        { height: fontSizeValue * 1.0 },
+        containerStyle,
+      ])}
     >
       <Animated.View
         style={
@@ -118,17 +116,15 @@ export function RenderNumber({
           return (
             <Text
               key={i}
-              style={
-                [
-                  style.flatten(["font-normal", "overflow-hidden"]),
-                  {
-                    color: textColor,
-                    lineHeight: fontSizeValue * 1.0,
-                    fontSize: fontSizeValue,
-                    height: fontSizeValue,
-                  },
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<TextStyle>([
+                style.flatten(["font-normal", "overflow-hidden"]),
+                {
+                  color: textColor,
+                  lineHeight: fontSizeValue * 1.0,
+                  fontSize: fontSizeValue,
+                  height: fontSizeValue,
+                },
+              ])}
             >
               {numberCharacter}
             </Text>

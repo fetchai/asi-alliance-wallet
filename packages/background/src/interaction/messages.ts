@@ -53,7 +53,11 @@ export class ApproveInteractionV2Msg extends Message<void> {
     return "approve-interaction-v2";
   }
 
-  constructor(public readonly id: string, public readonly result: unknown) {
+  constructor(
+    public readonly id: string,
+    public readonly result: unknown,
+    public readonly requireCompletion = false
+  ) {
     super();
   }
 

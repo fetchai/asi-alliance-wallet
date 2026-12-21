@@ -1,6 +1,8 @@
 import React, { FunctionComponent, useEffect, useRef, useState } from "react";
 import { useStyle } from "styles/index";
 import {
+  TextStyle,
+  StyleSheet,
   Platform,
   RefreshControl,
   ScrollView,
@@ -198,17 +200,15 @@ export const StakingDashboardScreen: FunctionComponent = observer(() => {
         </React.Fragment>
       ) : (
         <View
-          style={
-            [
-              style.flatten(["justify-center", "items-center", "flex-grow-1"]),
-              {
-                // Avoid height-half: with an absolute tab bar it extends under
-                // the footer and clips the Start Staking button.
-                paddingBottom: tabBarInset,
-                minHeight: 360,
-              },
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["justify-center", "items-center", "flex-grow-1"]),
+            {
+              // Avoid height-half: with an absolute tab bar it extends under
+              // the footer and clips the Start Staking button.
+              paddingBottom: tabBarInset,
+              minHeight: 360,
+            },
+          ])}
         >
           <IconWithText
             icon={
@@ -224,12 +224,10 @@ export const StakingDashboardScreen: FunctionComponent = observer(() => {
             subtitle={
               "Stake your assets to earn rewards and\ncontribute to maintaining the networks"
             }
-            titleStyle={
-              [
-                style.flatten(["h3", "font-normal"]),
-                { marginTop: 3 },
-              ] as ViewStyle
-            }
+            titleStyle={StyleSheet.flatten<TextStyle>([
+              style.flatten(["h3", "font-normal"]),
+              { marginTop: 3 },
+            ])}
             subtitleStyle={
               style.flatten(["body3", "color-gray-300"]) as ViewStyle
             }

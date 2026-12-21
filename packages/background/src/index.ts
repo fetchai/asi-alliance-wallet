@@ -1,3 +1,5 @@
+import { CardanoService, initCardano } from "./cardano";
+import { readUpstreamSections } from "./vault/upstream";
 import { MessageRequester, Router } from "@keplr-wallet/router";
 
 import * as KeyRingLegacy from "./keyring/legacy";
@@ -52,6 +54,7 @@ export * from "./analytics";
 export * from "./permission-interactive";
 export * from "./keyring";
 export * from "./vault";
+export * from "./cardano";
 export * from "./keyring-cosmos";
 export * from "./keyring-ethereum";
 export * from "./keyring-starknet";
@@ -70,6 +73,21 @@ import { ChainInfo, ModularChainInfo } from "@keplr-wallet/types";
 import { Notification } from "./tx";
 import { ChainInfoWithCoreTypes } from "./chains";
 import { LedgerOptions } from "./ledger/options";
+import { NetworkAuthorityInitializationError } from "./chains/service";
+
+/** Keep the router reachable for authority retries without hiding other init errors. */
+export async function initializeChainsForRouting(
+  service: Chains.ChainsService,
+  phase: "init" | "afterInit"
+): Promise<void> {
+  try {
+    await service[phase]();
+  } catch (error) {
+    if (!(error instanceof NetworkAuthorityInitializationError)) throw error;
+    // Network routes still await authority hydration and fail closed. Allowing
+    // listen to finish makes their next hydration attempt reachable.
+  }
+}
 
 export function init(
   router: Router,
@@ -114,6 +132,10 @@ export function init(
   keyRingService: KeyRingV2.KeyRingService;
   analyticsService: Analytics.AnalyticsService;
   phishingListService: PhishingList.PhishingListService;
+  cardanoService: CardanoService;
+  vaultService: Vault.VaultService;
+  chainsService: Chains.ChainsService;
+  dispose: () => void;
 } {
   const analyticsService = new Analytics.AnalyticsService(
     storeCreator("background.analytics"),
@@ -136,10 +158,7 @@ export function init(
 
   const chainsService = new Chains.ChainsService(
     storeCreator("chains-v2"),
-    {
-      kvStore: storeCreator("chains"),
-      updaterKVStore: storeCreator("updator"),
-    },
+    Chains.createChainsMigrationStores(storeCreator),
     embedChainInfos,
     suggestChainPrivilegedOrigins,
     communityChainInfoRepo,
@@ -192,13 +211,22 @@ export function init(
     blocklistPageURL
   );
 
-  const vaultService = new Vault.VaultService(storeCreator("vault"));
-
-  const chainsUIService = new ChainsUI.ChainsUIService(
-    storeCreator("chains-ui"),
-    chainsService,
-    vaultService
+  const vaultService = new Vault.VaultService(storeCreator("vault"), () =>
+    readUpstreamSections(
+      storeCreator("keyring-v2"),
+      storeCreator("chains-ui"),
+      storeCreator("keyring"),
+      storeCreator("vault")
+    )
   );
+
+  const chainsUIService: ChainsUI.ChainsUIService =
+    new ChainsUI.ChainsUIService(
+      storeCreator("chains-ui"),
+      chainsService,
+      vaultService,
+      (vaultId) => keyRingV2Service.cardano.capability(vaultId)
+    );
 
   const keyRingV2Service = new KeyRingV2.KeyRingService(
     storeCreator("keyring-v2"),
@@ -232,6 +260,10 @@ export function init(
     backgroundTxService,
     msgPrivilegedOrigins,
     msgPrivilegedCosmwasmContractMap
+  );
+
+  keyRingV2Service.setAccountSwitchResolver((chainId, vaultIds) =>
+    keyRingCosmosService.getKeysForVaultsSettled(chainId, vaultIds)
   );
 
   const keyRingStarknetService = new KeyRingStarknet.KeyRingStarknetService(
@@ -334,7 +366,35 @@ export function init(
     router,
     chainsService,
     permissionService,
-    permissionInteractiveService
+    permissionInteractiveService,
+    () => {
+      if (vaultService.isLocked || cardanoService.isIdentityTransitionPending)
+        throw Error("Sign switch owner unavailable");
+      const vaultId = vaultService.persistenceSections.selectedVaultId;
+      const record = vaultId
+        ? vaultService.getVault("keyRing", vaultId)
+        : undefined;
+      const path = record?.insensitive["bip44Path"];
+      const accountIndex =
+        path && typeof path === "object" ? path["account"] : undefined;
+      if (
+        !vaultId ||
+        !record ||
+        keyRingV2Service.cardano.capability(vaultId) !== "supported" ||
+        typeof accountIndex !== "number" ||
+        !Number.isSafeInteger(accountIndex) ||
+        accountIndex < 0 ||
+        accountIndex >= 0x80000000
+      )
+        throw Error("Unsupported sign switch owner");
+      return {
+        bootId: cardanoService.bootId,
+        vaultId,
+        accountIndex,
+        identityRevision: keyRingV2Service.identityRevision,
+        vaultSessionEpoch: vaultService.vaultSessionEpoch,
+      };
+    }
   );
   BackgroundTx.init(router, backgroundTxService, permissionInteractiveService);
   BackgroundTxEthereum.init(
@@ -345,7 +405,7 @@ export function init(
   PhishingList.init(router, phishingListService);
   AutoLocker.init(router, autoLockAccountService);
   Analytics.init(router, analyticsService);
-  KeyRingV2.init(router, keyRingV2Service);
+  KeyRingV2.init(router, keyRingV2Service, ledgerService);
   KeyRingCosmos.init(
     router,
     keyRingCosmosService,
@@ -385,51 +445,78 @@ export function init(
   ManageViewAssetToken.init(router, manageViewAssetTokenService);
   AddressBook.init(router, addressBookService);
 
+  const cardanoService = new CardanoService(
+    vaultService,
+    keyRingV2Service,
+    chainsService,
+    {},
+    storeCreator("cardano.outgoing.v1"),
+    storeCreator("cardano.history.v4")
+  );
+  initCardano(router, cardanoService);
+
   return {
     initFn: async () => {
-      // Mobile uses Amplitude via UI AnalyticsStore; background Keplr analytics
-      // API is unused. Skipping avoids a useless AsyncStorage round-trip on the
-      // critical path.
-      if (analyticsOptions.platform !== "mobile") {
-        await analyticsService.init();
-        await sidePanelService.init();
+      try {
+        // Mobile uses Amplitude via UI AnalyticsStore; background Keplr analytics
+        // API is unused. Skipping avoids a useless AsyncStorage round-trip on the
+        // critical path.
+        if (analyticsOptions.platform !== "mobile") {
+          await analyticsService.init();
+          await sidePanelService.init();
+        }
+        await interactionService.init();
+
+        await initializeChainsForRouting(chainsService, "init");
+        await ledgerService.init(interactionService);
+        await vaultService.init();
+        await chainsUIService.init();
+        await chainsUpdateService.init();
+        await keyRingV2Service.init();
+        await keyRingCosmosService.init();
+        await keyRingEthereumService.init();
+        await keyRingStarknetService.init();
+        await keyRingBitcoinService.init();
+        await permissionService.init();
+        await tokenCW20Service.init();
+        await tokenERC20Service.init();
+
+        await backgroundTxService.init();
+        await backgroundTxEthereumService.init();
+        await phishingListService.init();
+        await autoLockAccountService.init();
+        await permissionInteractiveService.init();
+
+        await secretWasmService.init();
+
+        await tokenScanService.init();
+
+        await settingsService.init();
+
+        if (vaultAfterInitFn) {
+          await vaultAfterInitFn(vaultService);
+        }
+        await initializeChainsForRouting(chainsService, "afterInit");
+
+        await manageViewAssetTokenService.init();
+
+        await messagingService.init(keyRingV2Service, keyRingCosmosService);
+        await vaultService.unlockWithSessionPasswordIfPossible();
+        if (!vaultService.isLocked)
+          await keyRingV2Service.cardano.refreshCapabilities();
+        // Required authority hydration must reject router readiness on failure.
+        await cardanoService.init();
+      } catch (error) {
+        cardanoService.dispose();
+        throw error;
       }
-      await interactionService.init();
-
-      await chainsService.init();
-      await ledgerService.init(interactionService);
-      await vaultService.init();
-      await chainsUIService.init();
-      await chainsUpdateService.init();
-      await keyRingV2Service.init();
-      await keyRingCosmosService.init();
-      await keyRingEthereumService.init();
-      await keyRingStarknetService.init();
-      await keyRingBitcoinService.init();
-      await permissionService.init();
-      await tokenCW20Service.init();
-      await tokenERC20Service.init();
-
-      await backgroundTxService.init();
-      await backgroundTxEthereumService.init();
-      await phishingListService.init();
-      await autoLockAccountService.init();
-      await permissionInteractiveService.init();
-
-      await secretWasmService.init();
-
-      await tokenScanService.init();
-
-      await settingsService.init();
-
-      if (vaultAfterInitFn) {
-        await vaultAfterInitFn(vaultService);
-      }
-      await chainsService.afterInit();
-
-      await manageViewAssetTokenService.init();
-
-      await messagingService.init(keyRingV2Service, keyRingCosmosService);
+    },
+    cardanoService,
+    vaultService,
+    chainsService,
+    dispose: () => {
+      cardanoService.dispose();
+      phishingListService.stop();
     },
     keyRingService: keyRingV2Service,
     analyticsService: analyticsService,

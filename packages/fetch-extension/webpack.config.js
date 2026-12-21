@@ -198,9 +198,16 @@ const extensionConfig = () => {
         },
       },
     },
+    experiments: { asyncWebAssembly: true },
     resolve: {
       ...commonResolve(),
       ...altResolve(),
+      alias: {
+        ...commonResolve().alias,
+        ...altResolve().alias,
+        "@emurgo/cardano-message-signing-nodejs":
+          "@emurgo/cardano-message-signing-browser",
+      },
       fallback: {
         os: require.resolve("os-browserify/browser"),
         buffer: require.resolve("buffer/"),

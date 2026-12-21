@@ -98,6 +98,9 @@ export class TokenScanService {
     );
     this.chainsService.addChainSuggestedHandler(
       (chainInfo, options?: Record<string, any>) => {
+        if (!this.canScanChain(chainInfo.chainId)) {
+          return;
+        }
         // internal에 의해서 suggest chain이 되었다면
         // 현재 선택된 계정에 대해서는 자동으로 enable 시키지 않는다.
         // ui에서 알아서 suggest 시에 필요하다면 현재 계정에 대해서 enable 해준다.
@@ -111,41 +114,52 @@ export class TokenScanService {
 
         // 여기서 await을 하면 suggest chain이 계정이 늘어날수록 늦어진다.
         // 절대로 await을 하지않기...
-        this.scanWithAllVaults(chainInfo.chainId).then(() => {
-          // suggest chain 이후에 한번에 한해서 자동으로 enable을 해준다.
-          // scanWithAllVaults이 끝났으면 this.vaultToMap이 업데이트가 완료되었을 것이다.
-          for (const keyRing of this.keyRingService.getKeyInfos()) {
-            if (excludeVaultId === keyRing.id) {
-              continue;
+        this.scanWithAllVaults(chainInfo.chainId)
+          .then(async () => {
+            // Resolve again after the asynchronous scan against the current registry.
+            if (!this.canScanChain(chainInfo.chainId)) {
+              return;
             }
+            // suggest chain 이후에 한번에 한해서 자동으로 enable을 해준다.
+            // scanWithAllVaults이 끝났으면 this.vaultToMap이 업데이트가 완료되었을 것이다.
+            for (const keyRing of this.keyRingService.getKeyInfos()) {
+              if (excludeVaultId === keyRing.id) {
+                continue;
+              }
 
-            let enabledChanges = false;
-            const vaultId = keyRing.id;
-            const tokenScans = this.getTokenScans(vaultId);
-            for (const tokenScan of tokenScans) {
-              if (
-                tokenScan.chainId === chainInfo.chainId &&
-                tokenScan.infos.length === 1
-              ) {
-                for (const modularChainInfo of this.chainsService.getModularChainInfoWithLinkedChainKey(
-                  chainInfo.chainId
-                )) {
-                  const chainId = modularChainInfo.chainId;
-                  if (!this.chainsUIService.isEnabled(vaultId, chainId)) {
-                    this.chainsUIService.enableChain(vaultId, chainId);
-                    enabledChanges = true;
+              let enabledChanges = false;
+              const vaultId = keyRing.id;
+              const tokenScans = this.getTokenScans(vaultId);
+              for (const tokenScan of tokenScans) {
+                if (
+                  tokenScan.chainId === chainInfo.chainId &&
+                  tokenScan.infos.length === 1
+                ) {
+                  for (const modularChainInfo of this.chainsService.getModularChainInfoWithLinkedChainKey(
+                    chainInfo.chainId
+                  )) {
+                    const chainId = modularChainInfo.chainId;
+                    if (!this.canScanChain(chainId)) {
+                      continue;
+                    }
+                    if (!this.chainsUIService.isEnabled(vaultId, chainId)) {
+                      await this.chainsUIService.enableChain(vaultId, chainId);
+                      enabledChanges = true;
+                    }
                   }
                 }
               }
+              if (enabledChanges) {
+                ChainsUIForegroundService.invokeEnabledChainIdentifiersUpdated(
+                  this.eventMsgRequester,
+                  vaultId
+                );
+              }
             }
-            if (enabledChanges) {
-              ChainsUIForegroundService.invokeEnabledChainIdentifiersUpdated(
-                this.eventMsgRequester,
-                vaultId
-              );
-            }
-          }
-        });
+          })
+          .catch((error) =>
+            console.warn("Token scan network enable failed", error)
+          );
       }
     );
 
@@ -167,8 +181,7 @@ export class TokenScanService {
     return (this.vaultToMap.get(vaultId) ?? [])
       .filter((tokenScan) => {
         return (
-          (this.chainsService.hasChainInfo(tokenScan.chainId) ||
-            this.chainsService.hasModularChainInfo(tokenScan.chainId)) &&
+          this.canScanChain(tokenScan.chainId) &&
           !this.chainsUIService.isEnabled(vaultId, tokenScan.chainId)
         );
       })
@@ -199,6 +212,10 @@ export class TokenScanService {
 
   protected async scanWithAllVaults(chainId: string): Promise<void> {
     if (this.keyRingService.keyRingStatus !== "unlocked") {
+      return;
+    }
+
+    if (!this.canScanChain(chainId)) {
       return;
     }
 
@@ -236,6 +253,10 @@ export class TokenScanService {
 
   async scan(vaultId: string, chainId: string): Promise<void> {
     if (this.keyRingService.keyRingStatus !== "unlocked") {
+      return;
+    }
+
+    if (!this.canScanChain(chainId)) {
       return;
     }
 
@@ -290,6 +311,7 @@ export class TokenScanService {
       .getModularChainInfos()
       .filter(
         (chainInfo) =>
+          this.canScanChain(chainInfo.chainId) &&
           !this.chainsUIService.isEnabled(vaultId, chainInfo.chainId)
       );
 
@@ -364,11 +386,21 @@ export class TokenScanService {
     }
   }
 
+  protected canScanChain(chainId: string): boolean {
+    const registered = this.chainsService.resolveRegisteredChainFamily(chainId);
+    return registered != null && registered.family !== "cardano";
+  }
+
   protected async calculateTokenScan(
     vaultId: string,
     chainId: string
   ): Promise<TokenScan | undefined> {
     if (this.keyRingService.keyRingStatus !== "unlocked") {
+      return;
+    }
+
+    const registered = this.chainsService.resolveRegisteredChainFamily(chainId);
+    if (registered == null || registered.family === "cardano") {
       return;
     }
 
@@ -381,10 +413,7 @@ export class TokenScanService {
       infos: [],
     };
 
-    const modularChainInfo = this.chainsService.getModularChainInfo(chainId);
-    if (modularChainInfo == null) {
-      return;
-    }
+    const modularChainInfo = registered.chainInfo;
 
     if ("linkedChainKey" in modularChainInfo) {
       tokenScan.linkedChainKey = modularChainInfo.linkedChainKey;
@@ -711,6 +740,7 @@ export class TokenScanService {
           .getModularChainInfos()
           .filter((chainInfo) => {
             return (
+              this.canScanChain(chainInfo.chainId) &&
               "bitcoin" in chainInfo &&
               chainInfo.linkedChainKey === modularChainInfo.linkedChainKey
             );

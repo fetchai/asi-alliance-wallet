@@ -82,6 +82,7 @@ export class AccountSetBase {
   protected _pubKey: Uint8Array;
 
   protected hasInited = false;
+  private initSequence = 0;
 
   protected sendTokenFns: ((
     amount: string,
@@ -198,6 +199,8 @@ export class AccountSetBase {
 
   @flow
   public *init() {
+    const initSequence = ++this.initSequence;
+    const isCurrent = () => initSequence === this.initSequence;
     // If wallet status is not exist, there is no need to try to init because it always fails.
     if (this.walletStatus === WalletStatus.NotExist) {
       return;
@@ -217,6 +220,7 @@ export class AccountSetBase {
     this._walletStatus = WalletStatus.Loading;
 
     const keplr = yield* toGenerator(this.sharedContext.getKeplr());
+    if (!isCurrent()) return;
     if (!keplr) {
       this._walletStatus = WalletStatus.NotExist;
       return;
@@ -227,12 +231,14 @@ export class AccountSetBase {
     try {
       yield this.enable(this.chainId);
     } catch (e) {
+      if (!isCurrent()) return;
       console.log(e);
       this._walletStatus = WalletStatus.Rejected;
       this._rejectionReason = e;
       return;
     }
 
+    if (!isCurrent()) return;
     const isStarknet =
       "starknet" in this.chainGetter.getModularChain(this.chainId);
     const isBitcoin =
@@ -243,9 +249,15 @@ export class AccountSetBase {
       isStarknet,
       isBitcoin,
       async (res) => {
+        if (!isCurrent()) return;
         if (res.status === "fulfilled") {
           const key = res.value;
           if ("bech32Address" in key) {
+            const savedTxnNonce =
+              (await this.kvStore.get<any>(
+                `extension_txn_nonce-${key.bech32Address}-${this.chainId}`
+              )) || 0;
+            if (!isCurrent()) return;
             this._bech32Address = key.bech32Address;
             this._ethereumHexAddress = key.ethereumHexAddress;
             this._starknetHexAddress = "";
@@ -254,10 +266,6 @@ export class AccountSetBase {
             this._isKeystone = key.isKeystone;
             this._name = key.name;
             this._pubKey = key.pubKey;
-            const savedTxnNonce =
-              (await this.kvStore.get<any>(
-                `extension_txn_nonce-${this.bech32Address}-${this.chainId}`
-              )) || 0;
             this._customSequence = new Int(savedTxnNonce);
           } else if ("paymentType" in key) {
             this._bech32Address = "";
@@ -312,6 +320,7 @@ export class AccountSetBase {
 
   @action
   public disconnect(): void {
+    ++this.initSequence;
     this._walletStatus = WalletStatus.NotInit;
     this.hasInited = false;
     this.eventListener.removeEventListener(

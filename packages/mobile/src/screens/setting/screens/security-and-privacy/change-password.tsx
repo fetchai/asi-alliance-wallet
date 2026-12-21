@@ -1,5 +1,5 @@
 import React, { FunctionComponent, useState } from "react";
-import { Alert, View, ViewStyle } from "react-native";
+import { StyleSheet, Alert, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { PageWithScrollView } from "components/page";
 import { InputCardView } from "components/new/card-view/input-card";
@@ -78,6 +78,9 @@ export const ChangePasswordScreen: FunctionComponent = observer(() => {
         setIsLoading(false);
         return;
       }
+      // Current API: the removed `updatePassword` is replaced by
+      // `changeUserPassword(prev, next)` (the extension
+      // security-and-privacy consumer uses the same call).
       await keyRingStore.changeUserPassword(currentPassword, newPassword);
 
       if (keychainStore.isBiometryOn) {
@@ -311,16 +314,14 @@ export const ChangePasswordScreen: FunctionComponent = observer(() => {
         size="large"
         disabled={!canSubmit}
         loading={isLoading}
-        containerStyle={
-          [
-            style.flatten([
-              "border-radius-64",
-              "margin-y-18",
-              "background-color-dark",
-            ]),
-            { opacity: canSubmit ? 1 : 0.8 },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "border-radius-64",
+            "margin-y-18",
+            "background-color-dark",
+          ]),
+          { opacity: canSubmit ? 1 : 0.8 },
+        ])}
         textStyle={style.flatten(["body2", "color-white"]) as ViewStyle}
         onPress={handleChangePassword}
       />

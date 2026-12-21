@@ -265,6 +265,11 @@ export const SendPhase2: React.FC<SendPhase2Props> = observer(
             gasSimulator={gasSimulator}
           />
         </div>
+        {trnsxStatus === undefined && sendConfigError && (
+          <div role="alert" className={style["sendInlineAlert"]}>
+            {sendConfigError.message}
+          </div>
+        )}
         <ButtonV2
           variant="dark"
           text="Review Transaction"

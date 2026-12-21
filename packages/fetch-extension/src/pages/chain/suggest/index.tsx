@@ -1,4 +1,4 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, { FunctionComponent, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import style from "./style.module.scss";
@@ -14,7 +14,6 @@ import { ButtonV2 } from "@components-v2/buttons/button";
 import { useLoadingIndicator } from "@components/loading-indicator";
 import { handleExternalInteractionWithNoProceedNext } from "@utils/side-panel";
 import { dispatchGlobalEventExceptSelf } from "@utils/global-events";
-import { ChainInfo } from "@keplr-wallet/types";
 
 export const ChainSuggestedPage: FunctionComponent = observer(() => {
   const {
@@ -27,6 +26,8 @@ export const ChainSuggestedPage: FunctionComponent = observer(() => {
   } = useStore();
   const [updateFromRepoDisabled, setUpdateFromRepoDisabled] = useState(false);
   const [isLoadingPlaceholder, setIsLoadingPlaceholder] = useState(true);
+  const [approvalError, setApprovalError] = useState<string>();
+  const approvalPending = useRef(false);
   const navigate = useNavigate();
   const loadingIndicator = useLoadingIndicator();
 
@@ -38,7 +39,7 @@ export const ChainSuggestedPage: FunctionComponent = observer(() => {
   const communityChainInfo = chainSuggestStore.waitingSuggestedChainInfo
     ? chainSuggestStore.getCommunityChainInfo(
         chainSuggestStore.waitingSuggestedChainInfo.data.chainInfo.chainId
-      )
+      )?.chainInfo
     : undefined;
 
   useEffect(() => {
@@ -63,6 +64,21 @@ export const ChainSuggestedPage: FunctionComponent = observer(() => {
       setIsLoadingPlaceholder(false);
     }, 1000);
   }, []);
+
+  if (approvalError) {
+    return (
+      <EmptyLayout style={{ height: "100%" }}>
+        <p role="alert">{approvalError}</p>
+        <ButtonV2
+          text="Continue"
+          onClick={() => {
+            setApprovalError(undefined);
+            if (!chainSuggestStore.proceedAfterApprovalFailure()) navigate("/");
+          }}
+        />
+      </EmptyLayout>
+    );
+  }
 
   if (!chainSuggestStore.waitingSuggestedChainInfo) {
     return null;
@@ -205,32 +221,31 @@ export const ChainSuggestedPage: FunctionComponent = observer(() => {
                   </pre>
                 </div>
 
-                {uiConfigStore.isDeveloper &&
-                  !communityChainInfo?.chainInfo && (
-                    <div
-                      className={classNames(
-                        style["developerInfo"],
-                        "custom-control custom-checkbox"
-                      )}
+                {uiConfigStore.isDeveloper && !communityChainInfo && (
+                  <div
+                    className={classNames(
+                      style["developerInfo"],
+                      "custom-control custom-checkbox"
+                    )}
+                  >
+                    <input
+                      className="custom-control-input"
+                      id="use-community-checkbox"
+                      type="checkbox"
+                      checked={updateFromRepoDisabled}
+                      onChange={(e) => {
+                        setUpdateFromRepoDisabled(e.target.checked);
+                      }}
+                    />
+                    <label
+                      className="custom-control-label"
+                      htmlFor="use-community-checkbox"
+                      style={{ color: "#323C4A", paddingTop: "1px" }}
                     >
-                      <input
-                        className="custom-control-input"
-                        id="use-community-checkbox"
-                        type="checkbox"
-                        checked={updateFromRepoDisabled}
-                        onChange={(e) => {
-                          setUpdateFromRepoDisabled(e.target.checked);
-                        }}
-                      />
-                      <label
-                        className="custom-control-label"
-                        htmlFor="use-community-checkbox"
-                        style={{ color: "#323C4A", paddingTop: "1px" }}
-                      >
-                        <FormattedMessage id="chain.suggested.developer.checkbox" />
-                      </label>
-                    </div>
-                  )}
+                      <FormattedMessage id="chain.suggested.developer.checkbox" />
+                    </label>
+                  </div>
+                )}
 
                 <div
                   className={classNames(
@@ -240,22 +255,20 @@ export const ChainSuggestedPage: FunctionComponent = observer(() => {
                 >
                   <div className={style["titleContainer"]}>
                     <InformationCircleOutline
-                      fill={
-                        !communityChainInfo?.chainInfo ? "#566172" : "#F0224B"
-                      }
+                      fill={!communityChainInfo ? "#566172" : "#F0224B"}
                     />
                     <div className={style["text"]}>
                       <FormattedMessage id="chain.suggested.approve-info.title" />
                     </div>
                   </div>
                   <div className={style["content"]}>
-                    {!communityChainInfo?.chainInfo ? (
+                    {!communityChainInfo ? (
                       <FormattedMessage id="chain.suggested.approve-info.content" />
                     ) : (
                       <FormattedMessage id="chain.suggested.approve-alert.content" />
                     )}
                   </div>
-                  {!communityChainInfo?.chainInfo && (
+                  {!communityChainInfo && (
                     <div className={style["link"]}>
                       <a
                         href={chainSuggestStore.communityChainInfoRepoUrl}
@@ -277,7 +290,7 @@ export const ChainSuggestedPage: FunctionComponent = observer(() => {
                   <img
                     className={style["logoImage"]}
                     src={
-                      communityChainInfo?.chainInfo?.chainSymbolImageUrl ||
+                      communityChainInfo?.chainSymbolImageUrl ||
                       require("@assets/png/White-black-circle.png")
                     }
                     alt="chain logo"
@@ -372,7 +385,7 @@ export const ChainSuggestedPage: FunctionComponent = observer(() => {
               dataLoading={isLoading}
               onClick={async (e: any) => {
                 e.preventDefault();
-                if (waitingData && waitingData.id) {
+                if (waitingData && !approvalPending.current) {
                   await chainSuggestStore.rejectWithProceedNext(
                     waitingData.id,
                     async (proceedNext) => {
@@ -410,66 +423,57 @@ export const ChainSuggestedPage: FunctionComponent = observer(() => {
               dataLoading={isLoading}
               onClick={async (e: any) => {
                 e.preventDefault();
-                if (waitingData) {
-                  const chainInfo =
-                    communityChainInfo && !updateFromRepoDisabled
-                      ? communityChainInfo?.chainInfo
-                      : waitingData.data.chainInfo;
+                if (!waitingData || approvalPending.current) return;
 
-                  const ids = new Set([waitingData.id]);
-                  for (const data of chainSuggestStore.waitingSuggestedChainInfos) {
-                    if (
-                      data.data.chainInfo.chainId ===
-                        waitingData.data.chainInfo.chainId &&
-                      data.data.origin === waitingData.data.origin
-                    ) {
-                      ids.add(data.id);
-                    }
+                const { chainId } = waitingData.data.chainInfo;
+                const ids = [waitingData.id];
+                for (const request of chainSuggestStore.waitingSuggestedChainInfos) {
+                  if (
+                    request.id !== waitingData.id &&
+                    request.data.origin === waitingData.data.origin &&
+                    request.data.chainInfo.chainId === chainId
+                  ) {
+                    ids.push(request.id);
                   }
-                  const dataToApprove = {
-                    ...chainInfo,
-                    updateFromRepoDisabled,
-                  } as ChainInfo;
-                  await chainSuggestStore.approveWithProceedNext(
-                    Array.from(ids),
-                    dataToApprove,
-                    async (proceedNext) => {
-                      loadingIndicator.setIsLoading(
-                        "chain-suggest-switch",
-                        true
-                      );
-                      await keyRingStore.refreshKeyRingStatus();
-                      await chainStore.updateChainInfosFromBackground();
-                      await chainStore.updateEnabledChainIdentifiersFromBackground();
-                      if (chainInfo) {
-                        await chainStore.selectChain(chainInfo?.chainId);
-                      }
-                      await chainStore.saveLastViewChainId();
-                      analyticsStore.logEvent("approve_click");
+                }
 
+                const chainInfo =
+                  communityChainInfo && !updateFromRepoDisabled
+                    ? communityChainInfo
+                    : waitingData.data.chainInfo;
+                approvalPending.current = true;
+                loadingIndicator.setIsLoading("chain-suggest-switch", true);
+                try {
+                  await chainSuggestStore.approveWithProceedNext(
+                    ids,
+                    { ...chainInfo, updateFromRepoDisabled },
+                    async (proceedNext) => {
+                      await keyRingStore.refreshKeyRingStatus();
+                      const outcome = await chainStore.syncNetworkProjection();
+                      if (outcome !== "applied") {
+                        throw new Error(
+                          "Network was added, but the wallet view could not refresh"
+                        );
+                      }
+                      analyticsStore.logEvent("approve_click");
                       dispatchGlobalEventExceptSelf(
                         "keplr_suggested_chain_added"
                       );
 
-                      if (!proceedNext) {
-                        if (
-                          interactionInfo.interaction &&
-                          !interactionInfo.interactionInternal
-                        ) {
-                          loadingIndicator.setIsLoading(
-                            "chain-suggest-switch",
-                            false
-                          );
-                          handleExternalInteractionWithNoProceedNext();
-                        } else if (
-                          interactionInfo.interaction &&
-                          interactionInfo.interactionInternal
-                        ) {
+                      if (!proceedNext && interactionInfo.interaction) {
+                        if (interactionInfo.interactionInternal) {
                           navigate("/");
+                        } else {
+                          handleExternalInteractionWithNoProceedNext();
                         }
                       }
                     }
                   );
+                } catch {
+                  setApprovalError("Could not complete network approval.");
+                } finally {
+                  approvalPending.current = false;
+                  loadingIndicator.setIsLoading("chain-suggest-switch", false);
                 }
               }}
               text={<FormattedMessage id="chain.suggested.button.approve" />}

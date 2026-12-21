@@ -2,7 +2,14 @@ import LottieView from "lottie-react-native";
 import { observer } from "mobx-react-lite";
 import { CardModal } from "modals/card";
 import React, { FunctionComponent, useEffect, useState } from "react";
-import { Image, Platform, Text, View, ViewStyle } from "react-native";
+import {
+  StyleSheet,
+  Image,
+  Platform,
+  Text,
+  View,
+  ViewStyle,
+} from "react-native";
 import { useStyle } from "styles/index";
 import { ImageRequireSource } from "react-native/Libraries/Image/ImageSource";
 
@@ -76,24 +83,20 @@ export const LedgerTransectionGuideModel: FunctionComponent<{
               autoPlay
               speed={2}
               loop={true}
-              style={
-                [
-                  style.flatten(["height-44"]),
-                  {
-                    marginLeft: Platform.OS === "android" ? 60 : 40,
-                    marginTop: Platform.OS === "android" ? 2 : 1.25,
-                  },
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<ViewStyle>([
+                style.flatten(["height-44"]),
+                {
+                  marginLeft: Platform.OS === "android" ? 60 : 40,
+                  marginTop: Platform.OS === "android" ? 2 : 1.25,
+                },
+              ])}
             />
           ) : (
             <View
-              style={
-                [
-                  style.flatten(["height-44"]),
-                  { marginLeft: 60, marginTop: 2 },
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<ViewStyle>([
+                style.flatten(["height-44"]),
+                { marginLeft: 60, marginTop: 2 },
+              ])}
             />
           )}
         </View>

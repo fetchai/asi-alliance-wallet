@@ -8,6 +8,7 @@ import {
 import { toSerializableSettledResponses } from "@keplr-wallet/types";
 import {
   GetCosmosKeyMsg,
+  ListCosmosAccountsMsg,
   GetCosmosKeysSettledMsg,
   RequestCosmosSignAminoMsg,
   RequestCosmosSignDirectMsg,
@@ -47,6 +48,11 @@ export const getHandler: (
           env,
           msg as GetCosmosKeyMsg
         );
+      case ListCosmosAccountsMsg:
+        return handleListCosmosAccountsMsg(
+          service,
+          permissionInteractionService
+        )(env, msg as ListCosmosAccountsMsg);
       case GetCosmosKeysSettledMsg:
         return handleGetCosmosKeysSettledMsg(
           service,
@@ -349,23 +355,34 @@ const handlePrivilegeCosmosSignAminoExecuteCosmWasmMsg: (
   };
 };
 
+const handleListCosmosAccountsMsg: (
+  service: KeyRingCosmosService,
+  permissionInteractionService: PermissionInteractiveService
+) => InternalHandler<ListCosmosAccountsMsg> = (
+  service,
+  permissionInteractionService
+) => {
+  return async (env, msg) => {
+    // Preserve the upstream empty external registration UX before permissions.
+    await permissionInteractionService.ensureEnabled(
+      env,
+      [msg.chainId],
+      msg.origin
+    );
+    return service.getKeysForVaultsSettled(
+      msg.chainId,
+      service.keyRingService.getKeyInfos().map((info) => info.id)
+    );
+  };
+};
+
 const handleGetCosmosKeysForEachVaultSettledMsg: (
   service: KeyRingCosmosService
 ) => InternalHandler<GetCosmosKeysForEachVaultSettledMsg> = (service) => {
-  return async (_, msg) => {
-    return toSerializableSettledResponses(
-      await Promise.allSettled(
-        msg.vaultIds.map((vaultId) =>
-          (async () => {
-            const key = await service.getKey(vaultId, msg.chainId);
-            return {
-              vaultId,
-              ...key,
-            };
-          })()
-        )
-      )
-    );
+  return async (env, msg) => {
+    // Defense in depth for callers that invoke a domain handler directly.
+    if (!env.isInternalMsg) throw new Error("Internal vault lookup required");
+    return service.getKeysForVaultsSettled(msg.chainId, msg.vaultIds);
   };
 };
 

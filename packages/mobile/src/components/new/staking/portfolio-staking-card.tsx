@@ -1,5 +1,5 @@
 import React, { FunctionComponent, useState } from "react";
-import { Text, ViewStyle } from "react-native";
+import { StyleSheet, Text, ViewStyle } from "react-native";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { useStyle } from "styles/index";
 import { ChainIdHelper } from "@keplr-wallet/cosmos";
@@ -139,16 +139,14 @@ export const PortfolioStakingCard: FunctionComponent<{
   return (
     <BlurBackground
       backgroundBlur={false}
-      containerStyle={
-        [
-          style.flatten([
-            "padding-18",
-            "border-radius-16",
-            "background-color-gray-5",
-          ]),
-          cardStyle,
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten([
+          "padding-18",
+          "border-radius-16",
+          "background-color-gray-5",
+        ]),
+        cardStyle,
+      ])}
     >
       <Text
         style={

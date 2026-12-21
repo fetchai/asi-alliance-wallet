@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { RegisterConfig } from "@keplr-wallet/hooks";
 import { observer } from "mobx-react-lite";
+import { flowResult } from "mobx";
 import { FormattedMessage, useIntl } from "react-intl";
 import { useForm } from "react-hook-form";
 import {
@@ -307,6 +308,12 @@ export const GenerateMnemonicModePage: React.FC<GenerateMnemonicModePageProps> =
                 }}
               />
 
+              {activeTab !== NewMnemonicStep.WORDS24 && (
+                <div className={style["cardanoHint"]}>
+                  <FormattedMessage id="register.cardano.hint.24words" />
+                </div>
+              )}
+
               <div className={style["newMnemonicContainer"]}>
                 <div className={style["newMnemonic"]}>
                   {newMnemonicConfig.mnemonic}
@@ -564,7 +571,8 @@ export const VerifyMnemonicModePage: FunctionComponent<{
       setRandomizedWords(words);
     }, [newMnemonicConfig.mnemonic]);
 
-    const { analyticsStore, keyRingStore } = useStore();
+    const { analyticsStore } = useStore();
+    const [creationFailed, setCreationFailed] = useState(false);
 
     const handleClickFirstButton = (word: string, index: number) => {
       if (!clickedButtons.includes(index)) {
@@ -684,16 +692,29 @@ export const VerifyMnemonicModePage: FunctionComponent<{
             ))}
           </div>
         </div>
+        {creationFailed && (
+          <div role="alert">
+            <FormattedMessage
+              id={
+                registerConfig.creationNeedsRefresh
+                  ? "register.create.error.committed"
+                  : "register.create.error.failed"
+              }
+            />
+          </div>
+        )}
         <ButtonV2
           text=""
           variant={
             registerConfig.isLoading ||
+            registerConfig.creationNeedsRefresh ||
             suggestedWords.join(" ") !== wordsSlice.join(" ")
               ? "light"
               : "dark"
           }
           disabled={
             registerConfig.isLoading ||
+            registerConfig.creationNeedsRefresh ||
             suggestedWords.join(" ") !== wordsSlice.join(" ")
           }
           styleProps={{
@@ -704,36 +725,40 @@ export const VerifyMnemonicModePage: FunctionComponent<{
           }}
           onClick={async (e: any) => {
             e.preventDefault();
+            if (
+              registerConfig.isLoading ||
+              registerConfig.isFinalized ||
+              registerConfig.creationNeedsRefresh
+            )
+              return;
+            setCreationFailed(false);
+            const isFirstWallet = registerConfig.mode === "create";
+            let vaultId: string;
             try {
-              await registerConfig.createMnemonic(
-                newMnemonicConfig.name,
-                newMnemonicConfig.mnemonic,
-                newMnemonicConfig.password,
-                bip44Option.bip44HDPath,
-                {},
-                selectedNetworks
+              vaultId = await flowResult(
+                registerConfig.createMnemonic(
+                  newMnemonicConfig.name,
+                  newMnemonicConfig.mnemonic,
+                  newMnemonicConfig.password,
+                  bip44Option.bip44HDPath,
+                  {},
+                  selectedNetworks
+                )
               );
-              // if we already have accounts, switch to the newly created account
-              if (registerConfig.mode !== "create") {
-                await keyRingStore.selectKeyRing(
-                  keyRingStore.keyInfos[keyRingStore.keyInfos.length - 1].id
-                );
-                dispatchGlobalEventExceptSelf(
-                  "keplr_new_key_created",
-                  keyRingStore.keyInfos[keyRingStore.keyInfos.length - 1].id
-                );
-              }
-              analyticsStore.setUserProperties({
-                registerType: "seed",
-                accountType: "mnemonic",
-              });
-              analyticsStore.logEvent("register_done_click", {
-                registerType: "seed",
-              });
-            } catch (e) {
-              alert(e.message ? e.message : e.toString());
-              registerConfig.clear();
+            } catch {
+              setCreationFailed(true);
+              return;
             }
+            if (!isFirstWallet) {
+              dispatchGlobalEventExceptSelf("keplr_new_key_created", vaultId);
+            }
+            analyticsStore.setUserProperties({
+              registerType: "seed",
+              accountType: "mnemonic",
+            });
+            analyticsStore.logEvent("register_done_click", {
+              registerType: "seed",
+            });
           }}
           data-loading={registerConfig.isLoading}
         >

@@ -1,3 +1,5 @@
+import { observer } from "mobx-react-lite";
+import { CardanoBlockfrostSettingsLink } from "./cardano/blockfrost-api";
 import { HeaderLayout } from "@layouts-v2/header-layout";
 import React, { useState, useEffect, FunctionComponent } from "react";
 import { useStore } from "../../stores";
@@ -21,10 +23,10 @@ import {
 import * as manifest from "../../manifest.v3.json";
 import { useConfirm } from "@components/confirm";
 import { isRunningInSidePanel, toggleSidePanel } from "@utils/side-panel";
-import { CHAIN_ID_FETCHHUB } from "../../config.ui.var";
+import { getNativeBridgeModeByChainId } from "../../utils/native-bridge-mode";
 // import { CHAIN_ID_DORADO, CHAIN_ID_FETCHHUB } from "../../config.ui.var";
 
-export const MorePage: FunctionComponent = () => {
+export const MorePage: FunctionComponent = observer(() => {
   const [sidePanelSupported, setSidePanelSupported] = useState(false);
   const [sidePanelEnabled, setSidePanelEnabled] = useState(false);
 
@@ -38,7 +40,8 @@ export const MorePage: FunctionComponent = () => {
   const navigate = useNavigate();
   const currentChain = chainStore.current;
   const chainId = currentChain.chainId;
-  const accountInfo = accountStore.getAccount(chainId);
+  const isCardano = !!currentChain.features?.includes("cardano");
+  const accountInfo = isCardano ? undefined : accountStore.getAccount(chainId);
   const { data } = useMoonpayCurrency();
   const confirm = useConfirm();
 
@@ -85,7 +88,7 @@ export const MorePage: FunctionComponent = () => {
     : false;
 
   const isBridgeSupported =
-    chainId === CHAIN_ID_FETCHHUB || chainId === "eip155:1";
+    !isCardano && getNativeBridgeModeByChainId(chainId) !== "none";
 
   return (
     <HeaderLayout
@@ -98,6 +101,9 @@ export const MorePage: FunctionComponent = () => {
       showBottomMenu={true}
     >
       <div className={style["title"]}>More</div>
+      {currentChain.features?.includes("cardano") && (
+        <CardanoBlockfrostSettingsLink />
+      )}
       {sidePanelSupported && (
         <Card
           leftImage={require("@assets/svg/wireframe/sidepanel.svg")}
@@ -138,7 +144,7 @@ export const MorePage: FunctionComponent = () => {
           });
         }}
       />
-      {!isEvm && (
+      {!isEvm && !isCardano && (
         <Card
           leftImageStyle={{ background: "transparent", height: "16px" }}
           style={{ marginBottom: "8px" }}
@@ -174,7 +180,8 @@ export const MorePage: FunctionComponent = () => {
       ) : (
         ""
       )}
-      {!currentChain?.isTestnet &&
+      {!isCardano &&
+      !currentChain?.isTestnet &&
       moonpaySupportedTokens?.length > 0 &&
       !currentChain.beta &&
       isAddressWhitelisted ? (
@@ -193,7 +200,7 @@ export const MorePage: FunctionComponent = () => {
       ) : (
         ""
       )}
-      {!isEvm && chainId !== "noble-1" && (
+      {!isEvm && !isCardano && chainId !== "noble-1" && (
         <Card
           leftImageStyle={{ background: "transparent" }}
           style={{ marginBottom: "8px" }}
@@ -208,19 +215,21 @@ export const MorePage: FunctionComponent = () => {
           }}
         />
       )}
-      <Card
-        leftImageStyle={{ background: "transparent" }}
-        style={{ marginBottom: "6px" }}
-        leftImage={require("@assets/svg/wireframe/manage-tokens.svg")}
-        heading={"Manage Tokens"}
-        onClick={() => {
-          navigate("/more/token/manage");
-          analyticsStore.logEvent("manage_tokens_click", {
-            pageName: "More",
-          });
-        }}
-      />
-      {!isEvm && (
+      {!isCardano && (
+        <Card
+          leftImageStyle={{ background: "transparent" }}
+          style={{ marginBottom: "6px" }}
+          leftImage={require("@assets/svg/wireframe/manage-tokens.svg")}
+          heading={"Manage Tokens"}
+          onClick={() => {
+            navigate("/more/token/manage");
+            analyticsStore.logEvent("manage_tokens_click", {
+              pageName: "More",
+            });
+          }}
+        />
+      )}
+      {!isEvm && !isCardano && (
         <Card
           leftImageStyle={{ background: "transparent" }}
           style={{ marginBottom: "5px" }}
@@ -373,4 +382,4 @@ export const MorePage: FunctionComponent = () => {
       />
     </HeaderLayout>
   );
-};
+});

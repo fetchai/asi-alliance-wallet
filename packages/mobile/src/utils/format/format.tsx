@@ -259,6 +259,43 @@ export const numberLocalFormat = (number: string) => {
   return number;
 };
 
+// Keyring projection: wallet names live on KeyInfo.name, and
+// the per-chain names are stored in the vault's insensitive
+// `keyRingMeta.nameByChain` as a JSON string (the shape written by
+// KeyRingStore.changeKeyRingName). Replaces the removed
+// MultiKeyStoreInfoWithSelected projection.
+export const getKeyRingNameByChain = (
+  keyInfo: KeyInfo
+): Record<string, string> => {
+  const meta = keyInfo.insensitive?.["keyRingMeta"] as
+    | { nameByChain?: unknown }
+    | undefined;
+  const raw = meta?.nameByChain ?? keyInfo.insensitive?.["nameByChain"];
+  try {
+    const names = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!names || typeof names !== "object" || Array.isArray(names)) return {};
+    return Object.fromEntries(
+      Object.entries(names).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string"
+      )
+    );
+  } catch {
+    return {};
+  }
+};
+
+const getKeyRingNames = (keyInfo: KeyInfo): string[] => {
+  const names: string[] = [];
+
+  if (keyInfo.name) {
+    names.push(keyInfo.name);
+  }
+
+  names.push(...Object.values(getKeyRingNameByChain(keyInfo)));
+
+  return names.filter(Boolean);
+};
+
 export const getNextDefaultAccountName = (
   items: KeyInfo[],
   prefix = "account"
@@ -278,23 +315,7 @@ export const validateWalletName = (
   registerConfigMode?: RegisterMode
 ) => {
   const alreadyImportedWalletNames = [
-    ...new Set(
-      keyInfos?.flatMap((item) => {
-        const meta =
-          (item.insensitive?.["keyRingMeta"] as Record<string, any>) ?? {};
-        const defaultName = item.name;
-        const nameByChainRaw =
-          meta["nameByChain"] ?? item.insensitive?.["nameByChain"];
-        const chainNames = nameByChainRaw
-          ? Object.values(
-              typeof nameByChainRaw === "string"
-                ? JSON.parse(nameByChainRaw)
-                : nameByChainRaw
-            )
-          : [];
-        return [defaultName, ...chainNames].filter(Boolean);
-      }) ?? []
-    ),
+    ...new Set(keyInfos?.flatMap(getKeyRingNames) ?? []),
   ];
 
   let nameAlreadyExists = false;

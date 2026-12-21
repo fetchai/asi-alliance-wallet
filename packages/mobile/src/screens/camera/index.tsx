@@ -134,7 +134,7 @@ export const CameraScreen: FunctionComponent = () => {
                 } else {
                   const chainInfo = chainStore.chainInfosInUI.find(
                     (chainInfo) =>
-                      chainInfo.bech32Config.bech32PrefixAccAddr === prefix
+                      chainInfo.bech32Config?.bech32PrefixAccAddr === prefix
                   );
                   chainId = chainInfo?.chainId;
                 }
@@ -297,15 +297,13 @@ export const AddressQRCodeModal: FunctionComponent<{
             text="Share Address"
             size="large"
             loading={account.bech32Address === ""}
-            containerStyle={
-              [
-                style.flatten([
-                  "flex-1",
-                  "border-radius-32",
-                  "background-color-dark",
-                ]),
-              ] as ViewStyle
-            }
+            containerStyle={StyleSheet.flatten<ViewStyle>([
+              style.flatten([
+                "flex-1",
+                "border-radius-32",
+                "background-color-dark",
+              ]),
+            ])}
             textStyle={style.flatten(["body2", "color-white"]) as ViewStyle}
             onPress={() => {
               Share.share({

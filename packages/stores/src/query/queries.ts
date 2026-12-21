@@ -8,11 +8,27 @@ import {
   QuerySharedContext,
 } from "../common";
 import { ChainGetter } from "../chain";
-import { KVStore, MultiGet } from "@keplr-wallet/common";
+import {
+  KVStore,
+  MultiGet,
+  resolveRegisteredChainFamily,
+} from "@keplr-wallet/common";
 import { ObservableSimpleQuery } from "./simple";
 
 export interface QueriesSetBase {
   readonly queryBalances: DeepReadonly<ObservableQueryBalances>;
+}
+
+/** ChainGetter permits revision aliases; classify the actual registered full ID. */
+export function assertChainSupportsQueries(
+  chainId: string,
+  chainGetter: ChainGetter
+): void {
+  const registered = chainGetter.getModularChain(chainId);
+  const family = resolveRegisteredChainFamily(registered.chainId, [registered]);
+  if (!family || family.family === "cardano") {
+    throw new Error(`Cosmos queries unavailable for chain: ${chainId}`);
+  }
 }
 
 export const createQueriesSetBase = (
@@ -20,6 +36,7 @@ export const createQueriesSetBase = (
   chainId: string,
   chainGetter: ChainGetter
 ): QueriesSetBase => {
+  assertChainSupportsQueries(chainId, chainGetter);
   return {
     queryBalances: new ObservableQueryBalances(
       sharedContext,
@@ -84,6 +101,7 @@ export class QueriesStore<Injects extends Array<IObject>> {
   get(
     chainId: string
   ): DeepReadonly<QueriesSetBase & UnionToIntersection<Injects[number]>> {
+    assertChainSupportsQueries(chainId, this.chainGetter);
     if (!this.queriesMap.has(chainId)) {
       const queriesSetBase = createQueriesSetBase(
         this.sharedContext,
@@ -91,7 +109,11 @@ export class QueriesStore<Injects extends Array<IObject>> {
         this.chainGetter
       );
       runInAction(() => {
-        const merged = mergeStores(
+        const merged = mergeStores<
+          QueriesSetBase,
+          [QuerySharedContext, string, ChainGetter],
+          Injects
+        >(
           queriesSetBase,
           [this.sharedContext, chainId, this.chainGetter],
           ...this.queriesCreators

@@ -8,6 +8,7 @@
   gap: 12px;
   border-radius: 6px;
   cursor: pointer;
+  margin-bottom: 0;
 }
 
 .select-item-label {
@@ -22,7 +23,19 @@
 }
 
 .select-checkbox-wrapper input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.select-checkbox-wrapper input:focus-visible + .select-checkbox {
+  outline: 2px solid $font-secondary;
+  outline-offset: 2px;
 }
 
 .select-checkbox {

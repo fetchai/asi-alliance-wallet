@@ -82,7 +82,11 @@ const handleApproveInteractionV2Msg: (
   service: InteractionService
 ) => InternalHandler<ApproveInteractionV2Msg> = (service) => {
   return (_, msg) => {
-    return service.approveV2(msg.id, msg.result);
+    return service.approveV2(
+      msg.id,
+      msg.result,
+      msg.requireCompletion === true
+    );
   };
 };
 

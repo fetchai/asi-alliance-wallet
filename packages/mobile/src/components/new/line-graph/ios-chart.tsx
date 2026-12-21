@@ -1,23 +1,19 @@
 import React, { FunctionComponent } from "react";
 import { Text, View, ViewStyle } from "react-native";
-import { LineChart } from "react-native-gifted-charts";
+import { LineChart, LineChartPoint } from "react-native-gifted-charts";
 import { useStyle } from "styles/index";
 
 export const IOSLineChart: FunctionComponent<{
-  data: any;
+  data: LineChartPoint[];
   height?: number;
   currencySymbol: string | undefined;
   loading: boolean;
 }> = ({ data, height, currencySymbol, loading }) => {
   const style = useStyle();
 
-  const maxValue = Number(
-    Math.max(...data.map((v: { value: any }) => v.value))
-  );
+  const maxValue = Number(Math.max(...data.map((v) => v.value)));
 
-  const minValue = Number(
-    Math.min(...data.map((v: { value: any }) => v.value))
-  );
+  const minValue = Number(Math.min(...data.map((v) => v.value)));
 
   const chartMaxValue = Number(maxValue - minValue);
 
@@ -100,7 +96,8 @@ export const IOSLineChart: FunctionComponent<{
         autoAdjustPointerLabelPosition: true,
         showPointerStrip: true,
         pointerEvents: "none",
-        pointerLabelComponent: (items: any) => {
+        pointerLabelComponent: (items) => {
+          if (!items[0]) return null;
           return (
             <View
               style={{

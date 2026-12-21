@@ -1,6 +1,6 @@
 import { BlurButton } from "components/new/button/blur-button";
 import React, { FunctionComponent } from "react";
-import { View, ViewStyle } from "react-native";
+import { StyleSheet, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 
 export const BipButtons: FunctionComponent<{
@@ -17,22 +17,20 @@ export const BipButtons: FunctionComponent<{
         blurIntensity={0}
         borderRadius={32}
         backgroundBlur={false}
-        containerStyle={
-          [
-            style.flatten([
-              "justify-center",
-              "margin-y-18",
-              selected ? "background-color-dark" : "background-color-white",
-            ]),
-            {
-              width: 150,
-              borderRadius: 100,
-              borderWidth: 1,
-              borderColor: "#d0d1d1",
-              paddingVertical: 6,
-            },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "justify-center",
+            "margin-y-18",
+            selected ? "background-color-dark" : "background-color-white",
+          ]),
+          {
+            width: 150,
+            borderRadius: 100,
+            borderWidth: 1,
+            borderColor: "#d0d1d1",
+            paddingVertical: 6,
+          },
+        ])}
         textStyle={
           style.flatten([
             "text-caption2",
@@ -48,23 +46,21 @@ export const BipButtons: FunctionComponent<{
         borderRadius={32}
         backgroundBlur={false}
         disable={clearButtonDisable}
-        containerStyle={
-          [
-            style.flatten([
-              "justify-center",
-              "margin-y-18",
-              "margin-left-10",
-              clearButtonDisable
-                ? "background-color-gray-50"
-                : "background-color-dark",
-            ]),
-            {
-              width: 80,
-              borderRadius: 100,
-              paddingVertical: 6,
-            },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "justify-center",
+            "margin-y-18",
+            "margin-left-10",
+            clearButtonDisable
+              ? "background-color-gray-50"
+              : "background-color-dark",
+          ]),
+          {
+            width: 80,
+            borderRadius: 100,
+            paddingVertical: 6,
+          },
+        ])}
         textStyle={
           style.flatten([
             "text-caption2",

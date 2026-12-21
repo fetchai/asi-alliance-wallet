@@ -414,6 +414,11 @@ export function renderMsgVote(
   };
 }
 
+export type RequestedMessageContext = {
+  readonly chainId: string;
+  readonly validate: () => void;
+};
+
 export function renderMsgInstantiateContract(
   currencies: Currency[],
   intl: IntlShape,
@@ -422,7 +427,8 @@ export function renderMsgInstantiateContract(
   codeId: string,
   label: string,
   // eslint-disable-next-line @typescript-eslint/ban-types
-  initMsg: object
+  initMsg: object,
+  requestedContext?: RequestedMessageContext
 ) {
   const funds: { amount: string; denom: string }[] = [];
   for (const coinPrimitive of initFunds) {
@@ -461,7 +467,10 @@ export function renderMsgInstantiateContract(
           }}
         />
         <br />
-        <WasmExecutionMsgView msg={initMsg} />
+        <WasmExecutionMsgView
+          msg={initMsg}
+          requestedContext={requestedContext}
+        />
       </React.Fragment>
     ),
   };
@@ -603,7 +612,8 @@ export function renderMsgExecuteContract(
   callbackCodeHash: string | undefined,
   contract: string,
   // eslint-disable-next-line @typescript-eslint/ban-types
-  msg: object | string
+  msg: object | string,
+  requestedContext?: RequestedMessageContext
 ) {
   const sent: { amount: string; denom: string }[] = [];
   for (const coinPrimitive of sentFunds) {
@@ -654,7 +664,7 @@ export function renderMsgExecuteContract(
         ) : (
           <br />
         )}
-        <WasmExecutionMsgView msg={msg} />
+        <WasmExecutionMsgView msg={msg} requestedContext={requestedContext} />
       </React.Fragment>
     ),
   };
@@ -828,8 +838,9 @@ export function renderMsgRevoke(
 export const WasmExecutionMsgView: FunctionComponent<{
   // eslint-disable-next-line @typescript-eslint/ban-types
   msg: object | string;
-}> = observer(({ msg }) => {
-  const { chainStore, accountStore } = useStore();
+  requestedContext?: RequestedMessageContext;
+}> = observer(({ msg, requestedContext }) => {
+  const { accountStore } = useStore();
 
   const [isOpen, setIsOpen] = useState(true);
   const intl = useIntl();
@@ -842,6 +853,9 @@ export const WasmExecutionMsgView: FunctionComponent<{
   const [warningMsg, setWarningMsg] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    setDetailsMsg(JSON.stringify(msg, null, 2));
+    setWarningMsg("");
     // If msg is string, it will be the message for secret-wasm.
     // So, try to decrypt.
     // But, if this msg is not encrypted via Keplr, Keplr cannot decrypt it.
@@ -849,30 +863,42 @@ export const WasmExecutionMsgView: FunctionComponent<{
     if (typeof msg === "string") {
       (async () => {
         try {
+          if (!requestedContext) throw new Error("missing_requested_context");
+          requestedContext.validate();
           let cipherText = Buffer.from(Buffer.from(msg, "base64"));
           // Msg is start with 32 bytes nonce and 32 bytes public key.
           const nonce = cipherText.slice(0, 32);
           cipherText = cipherText.slice(64);
 
           const keplr = await accountStore
-            .getAccount(chainStore.current.chainId)
+            .getAccount(requestedContext.chainId)
             .getKeplr();
           if (!keplr) {
             throw new Error("Can't get the keplr API");
           }
 
-          const enigmaUtils = keplr.getEnigmaUtils(chainStore.current.chainId);
+          requestedContext.validate();
+          if (cancelled) return;
+          const enigmaUtils = keplr.getEnigmaUtils(requestedContext.chainId);
           let plainText = Buffer.from(
             await enigmaUtils.decrypt(cipherText, nonce)
           );
           // Remove the contract code hash.
           plainText = plainText.slice(64);
 
+          requestedContext.validate();
+          if (cancelled) return;
           setDetailsMsg(
             JSON.stringify(JSON.parse(plainText.toString()), null, 2)
           );
           setWarningMsg("");
         } catch {
+          if (cancelled) return;
+          try {
+            requestedContext?.validate();
+          } catch {
+            return;
+          }
           setWarningMsg(
             intl.formatMessage({
               id: "sign.list.message.wasm/MsgExecuteContract.content.warning.secret-wasm.failed-decryption",
@@ -881,7 +907,10 @@ export const WasmExecutionMsgView: FunctionComponent<{
         }
       })();
     }
-  }, [chainStore, chainStore.current.chainId, intl, msg]);
+    return () => {
+      cancelled = true;
+    };
+  }, [accountStore, requestedContext, intl, msg]);
 
   return (
     <div>

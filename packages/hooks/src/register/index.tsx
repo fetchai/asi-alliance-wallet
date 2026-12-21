@@ -1,7 +1,18 @@
 import React, { FunctionComponent, useState } from "react";
 // eslint-disable-next-line import/no-extraneous-dependencies
-import { KeyRingStore } from "@keplr-wallet/stores-core";
-import { action, computed, flow, makeObservable, observable } from "mobx";
+import {
+  KeyRingCommandAfterCommitError,
+  KeyRingStore,
+} from "@keplr-wallet/stores-core";
+import {
+  action,
+  computed,
+  flow,
+  flowResult,
+  makeObservable,
+  observable,
+} from "mobx";
+import { toGenerator } from "@keplr-wallet/common";
 import { Mnemonic, RNG } from "@keplr-wallet/crypto";
 import { BIP44HDPath, MultiAccounts } from "@keplr-wallet/background";
 
@@ -39,6 +50,9 @@ export class RegisterConfig {
   @observable
   protected _isFinalized: boolean = false;
 
+  @observable
+  protected _creationNeedsRefresh = false;
+
   constructor(
     keyRingStore: KeyRingStore,
     options: RegisterOption[],
@@ -59,6 +73,10 @@ export class RegisterConfig {
 
   get isLoading(): boolean {
     return this._isLoading;
+  }
+
+  get creationNeedsRefresh(): boolean {
+    return this._creationNeedsRefresh;
   }
 
   get privateKey(): string {
@@ -158,30 +176,27 @@ export class RegisterConfig {
     }
 
     try {
-      if (this.mode === "create") {
-        yield this.keyRingStore.newMnemonicKey(
-          mnemonic,
-          bip44HDPath,
-          defaultName,
-          password,
-          {
-            name: defaultName,
-            ...meta,
-          }
-        );
-      } else {
-        yield this.keyRingStore.newMnemonicKey(
-          mnemonic,
-          bip44HDPath,
-          defaultName,
-          password,
-          {
-            name: defaultName,
-            ...meta,
-          }
-        );
-      }
+      const vaultId = yield* toGenerator(
+        flowResult(
+          this.keyRingStore.newMnemonicKey(
+            mnemonic,
+            bip44HDPath,
+            defaultName,
+            password,
+            {
+              name: defaultName,
+              ...meta,
+            }
+          )
+        )
+      );
       this._isFinalized = true;
+      return vaultId;
+    } catch (error) {
+      if (error instanceof KeyRingCommandAfterCommitError) {
+        this._creationNeedsRefresh = true;
+      }
+      throw error;
     } finally {
       this._isLoading = false;
     }
@@ -288,28 +303,26 @@ export class RegisterConfig {
     }
 
     try {
-      if (this.mode === "create") {
-        yield this.keyRingStore.newPrivateKeyKey(
-          privateKey,
-          {
-            name: defaultName,
-            ...meta,
-          },
-          defaultName,
-          password
-        );
-      } else {
-        yield this.keyRingStore.newPrivateKeyKey(
-          privateKey,
-          {
-            name: defaultName,
-            ...meta,
-          },
-          defaultName,
-          password
-        );
-      }
+      const vaultId = yield* toGenerator(
+        flowResult(
+          this.keyRingStore.newPrivateKeyKey(
+            privateKey,
+            {
+              name: defaultName,
+              ...meta,
+            },
+            defaultName,
+            password
+          )
+        )
+      );
       this._isFinalized = true;
+      return vaultId;
+    } catch (error) {
+      if (error instanceof KeyRingCommandAfterCommitError) {
+        this._creationNeedsRefresh = true;
+      }
+      throw error;
     } finally {
       this._isLoading = false;
       // The private key was imported into the encrypted vault (or the

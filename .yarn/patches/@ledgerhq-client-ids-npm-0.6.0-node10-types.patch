@@ -1,0 +1,11 @@
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -40,6 +40,7 @@
+   },
+   "typesVersions": {
+     "*": {
++      "ids": ["lib/ids/index.d.ts"],
+       "*.json": [
+         "*.json"
+       ],

@@ -1,0 +1,31 @@
+diff --git a/dist/types/legacyobservablearray.d.ts b/dist/types/legacyobservablearray.d.ts
+--- a/dist/types/legacyobservablearray.d.ts
++++ b/dist/types/legacyobservablearray.d.ts
+@@ -1,3 +1,4 @@
++interface IteratorObject<T, TReturn = unknown, TNext = unknown> extends Iterator<T, TReturn, TNext> { [Symbol.iterator](): IteratorObject<T, TReturn, TNext>; }
+ import { IEnhancer, IObservableArray } from "../internal";
+ declare class StubArray {
+ }
+diff --git a/dist/types/observablemap.d.ts b/dist/types/observablemap.d.ts
+--- a/dist/types/observablemap.d.ts
++++ b/dist/types/observablemap.d.ts
+@@ -1,3 +1,4 @@
++interface MapIterator<T> extends Iterator<T, undefined, unknown> { [Symbol.iterator](): MapIterator<T>; }
+ import { $mobx, IEnhancer, IInterceptable, IInterceptor, IListenable, Lambda, ObservableValue, IAtom } from "../internal";
+ export interface IKeyValueMap<V = any> {
+     [key: string]: V;
+diff --git a/dist/types/observableset.d.ts b/dist/types/observableset.d.ts
+--- a/dist/types/observableset.d.ts
++++ b/dist/types/observableset.d.ts
+@@ -1,3 +1,5 @@
++interface SetIterator<T> extends Iterator<T, undefined, unknown> { [Symbol.iterator](): SetIterator<T>; }
++interface ReadonlySetLike<T> { readonly size: number; has(value: T): boolean; keys(): Iterator<T>; }
+ import { $mobx, IEnhancer, IListenable, Lambda, IInterceptable, IInterceptor, IAtom } from "../internal";
+ export type IObservableSetInitialValues<T> = Set<T> | readonly T[];
+ export type ISetDidChange<T = any> = {
+diff --git a/dist/utils/iterable.d.ts b/dist/utils/iterable.d.ts
+--- a/dist/utils/iterable.d.ts
++++ b/dist/utils/iterable.d.ts
+@@ -1 +1,2 @@
++interface IteratorObject<T, TReturn = unknown, TNext = unknown> extends Iterator<T, TReturn, TNext> { [Symbol.iterator](): IteratorObject<T, TReturn, TNext>; }
+ export declare function makeIterable<T, TReturn = unknown>(iterator: Iterator<T>): IteratorObject<T, TReturn>;

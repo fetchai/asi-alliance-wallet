@@ -25,6 +25,7 @@ import {
   MsgWithdrawDelegatorReward,
   renderMsgBeginRedelegate,
   renderMsgDelegate,
+  RequestedMessageContext,
   renderMsgExecuteContract,
   renderMsgInstantiateContract,
   renderMsgSend,
@@ -50,7 +51,8 @@ export function renderAminoMessage(
   },
   msg: MessageObj,
   currencies: Currency[],
-  intl: IntlShape
+  intl: IntlShape,
+  requestedContext?: RequestedMessageContext
 ): {
   icon: string | undefined;
   title: string;
@@ -133,7 +135,8 @@ export function renderAminoMessage(
         value.admin,
         value.code_id,
         value.label,
-        value.init_msg
+        value.init_msg,
+        requestedContext
       );
     }
 
@@ -148,7 +151,8 @@ export function renderAminoMessage(
         value.funds ?? value.sent_funds ?? [],
         value.callback_code_hash,
         value.contract,
-        value.msg
+        value.msg,
+        requestedContext
       );
     }
 

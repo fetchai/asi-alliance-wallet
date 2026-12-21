@@ -27,6 +27,12 @@ import Modal from "react-modal";
 import styleTxButton from "./tx-button.module.scss";
 import classNames from "classnames";
 
+const fiatOnRampIcons = new Map<string, string>([
+  ["kado", require("../../public/assets/img/fiat-on-ramp/kado.svg")],
+  ["moonpay", require("../../public/assets/img/fiat-on-ramp/moonpay.svg")],
+  ["transak", require("../../public/assets/img/fiat-on-ramp/transak.svg")],
+]);
+
 export const ProgressBar = ({
   width,
   data,
@@ -426,9 +432,9 @@ export const BuyModalContent: FunctionComponent<{
             onClick={(e) => !serviceInfo.buyUrl && e.preventDefault()}
           >
             <div className={styleTxButton["serviceLogoContainer"]}>
-              <img
-                src={require(`../../public/assets/img/fiat-on-ramp/${serviceInfo.serviceId}.svg`)}
-              />
+              {fiatOnRampIcons.has(serviceInfo.serviceId) && (
+                <img src={fiatOnRampIcons.get(serviceInfo.serviceId)} alt="" />
+              )}
             </div>
             <div className={styleTxButton["serviceName"]}>
               {serviceInfo.serviceName}

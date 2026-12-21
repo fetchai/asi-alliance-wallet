@@ -1,22 +1,21 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, { FunctionComponent } from "react";
 
 import { observer } from "mobx-react-lite";
 import { useStore } from "../../stores";
 
 import { useLoadingIndicator } from "@components/loading-indicator";
 import { messageAndGroupListenerUnsubscribe } from "@graphQL/messages-api";
-import { GetCosmosKeysForEachVaultSettledMsg } from "@keplr-wallet/background";
 import { Card } from "@components-v2/card";
 import { useIntl } from "react-intl";
 import { useNavigate } from "react-router";
-import { isPureEvmChain } from "@utils/filters";
 import { formatAddress } from "@utils/format";
 import style from "./style.module.scss";
-import { dispatchGlobalEventExceptSelf } from "@utils/global-events";
 import { getKeyInfoSocial, isPrivateKeyType } from "@utils/index";
-import { InExtensionMessageRequester } from "@keplr-wallet/router-extension";
-import { BACKGROUND_PORT } from "@keplr-wallet/router";
 import { Skeleton } from "@components-v2/skeleton-loader";
+import { resolveWalletPickerItemState } from "../../utils/resolve-wallet-picker-item-state";
+import { hasKnownUnsupportedCardanoWallet } from "../../utils/cardano-chain-repair";
+import { ensureCompatibleChainForUpcomingWallet } from "../../utils/ensure-compatible-chain-for-upcoming-wallet";
+import { useWalletPickerAddressSync } from "./use-wallet-picker-address-sync";
 
 interface SetKeyRingProps {
   navigateTo?: any;
@@ -38,6 +37,7 @@ export const SetKeyRingPage: FunctionComponent<SetKeyRingProps> = observer(
     const navigate = useNavigate();
     const {
       chainStore,
+      addressCacheSyncManager,
       keyRingStore,
       analyticsStore,
       chatStore,
@@ -46,46 +46,10 @@ export const SetKeyRingPage: FunctionComponent<SetKeyRingProps> = observer(
 
     const chainId = chainStore.current.chainId;
     const loadingIndicator = useLoadingIndicator();
-    const [addressByVaultId, setAddressByVaultId] = useState<
-      Record<string, string>
-    >({});
 
-    const isEvm = isPureEvmChain(chainStore.current);
-
-    useEffect(() => {
-      const fetchAddresses = async () => {
-        if (keyRingStore.keyInfos.length === 0) {
-          setAddressByVaultId({});
-          return;
-        }
-
-        const requester = new InExtensionMessageRequester();
-        const msg = new GetCosmosKeysForEachVaultSettledMsg(
-          chainId,
-          keyRingStore.keyInfos.map((item) => item.id)
-        );
-
-        const settledResponse = await requester.sendMessage(
-          BACKGROUND_PORT,
-          msg
-        );
-
-        const next: Record<string, string> = {};
-        for (const item of settledResponse) {
-          if (item.status === "fulfilled" && item.value) {
-            const address = isEvm
-              ? item.value.ethereumHexAddress?.trim()
-              : item.value.bech32Address?.trim();
-            if (address) {
-              next[item.value.vaultId] = address;
-            }
-          }
-        }
-        setAddressByVaultId(next);
-      };
-
-      fetchAddresses();
-    }, [chainId, keyRingStore.keyInfos.length, isEvm]);
+    const { rowsById, canRetry, retry } = useWalletPickerAddressSync(
+      addressCacheSyncManager
+    );
 
     const getOptionIcon = (keyStore: any) => {
       if (keyStore.type === "ledger") {
@@ -106,7 +70,15 @@ export const SetKeyRingPage: FunctionComponent<SetKeyRingProps> = observer(
 
     return (
       <div>
-        {keyRingStore.keyInfos.map((keyStore, i) => {
+        {canRetry &&
+          Object.values(rowsById).some(
+            (row) => row.state === "error" || row.state === "stale"
+          ) && (
+            <button type="button" onClick={() => void retry()}>
+              Retry addresses
+            </button>
+          )}
+        {keyRingStore.keyInfos.map((keyStore) => {
           const keyRingMeta = keyStore.insensitive["keyRingMeta"] as any;
 
           const nameByChain = keyRingMeta?.nameByChain
@@ -122,7 +94,7 @@ export const SetKeyRingPage: FunctionComponent<SetKeyRingProps> = observer(
 
           return (
             <Card
-              key={i}
+              key={keyStore.id}
               heading={
                 <React.Fragment>
                   {accountName}
@@ -169,10 +141,14 @@ export const SetKeyRingPage: FunctionComponent<SetKeyRingProps> = observer(
                 </div>
               }
               subheading={
-                addressByVaultId[keyStore.id] ? (
-                  formatAddress(addressByVaultId[keyStore.id])
-                ) : (
+                resolveWalletPickerItemState(rowsById[keyStore.id]).loading ? (
                   <Skeleton height="14px" width="100px" />
+                ) : rowsById[keyStore.id]?.state === "ready" ? (
+                  formatAddress(rowsById[keyStore.id].address)
+                ) : (
+                  <span role="status">
+                    {resolveWalletPickerItemState(rowsById[keyStore.id]).text}
+                  </span>
                 )
               }
               style={{
@@ -180,14 +156,33 @@ export const SetKeyRingPage: FunctionComponent<SetKeyRingProps> = observer(
               }}
               isActive={keyStore.isSelected}
               onClick={
-                keyStore.isSelected
+                keyStore.isSelected ||
+                (!resolveWalletPickerItemState(rowsById[keyStore.id])
+                  .clickable &&
+                  !(
+                    chainStore.current.features?.includes("cardano") &&
+                    hasKnownUnsupportedCardanoWallet(keyStore)
+                  ))
                   ? undefined
                   : async (e: any) => {
                       e.preventDefault();
                       loadingIndicator.setIsLoading("keyring", true);
                       try {
-                        await keyRingStore.selectKeyRing(keyStore.id);
-                        dispatchGlobalEventExceptSelf("keplr_keyring_changed");
+                        const projection =
+                          await ensureCompatibleChainForUpcomingWallet({
+                            selectWallet: async () => {
+                              await keyRingStore.selectKeyRing(keyStore.id);
+                            },
+                            refreshWallet: async () => {
+                              await keyRingStore.refreshKeyRingStatus();
+                            },
+                            refreshNetwork: () =>
+                              chainStore.syncNetworkProjection(),
+                          });
+                        if (projection !== "applied") {
+                          loadingIndicator.setIsLoading("keyring", false);
+                          return;
+                        }
                         analyticsStore.logEvent("change_wallet_click");
                         loadingIndicator.setIsLoading("keyring", false);
                         chatStore.userDetailsStore.resetUser();

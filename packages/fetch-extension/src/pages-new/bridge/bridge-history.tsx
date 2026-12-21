@@ -10,7 +10,14 @@ import { BridgeHistory } from "@keplr-wallet/stores";
 import { Bech32Address } from "@keplr-wallet/cosmos";
 import { Button } from "reactstrap";
 import restartIcon from "@assets/icon/undo.png";
-import { isPureEvmChain } from "@utils/filters";
+import {
+  getNativeBridgeModeByChainId,
+  type NativeFetBridgeMode,
+} from "../../utils/native-bridge-mode";
+import { BridgeUnsupportedState } from "./bridge-unsupported-state";
+
+import bridgeCompleteIcon from "@assets/svg/gov-tick.svg";
+import bridgePendingIcon from "@assets/svg/gov-clock.svg";
 
 export const proposalOptions = {
   ProposalActive: "PROPOSAL_STATUS_VOTING_PERIOD",
@@ -24,14 +31,35 @@ const FETCHSTATION_TXN_URL =
 const ETHERSCAN_TXN_URL = "https://etherscan.io/tx/";
 
 export const BridgeHistoryView: FunctionComponent = observer(() => {
+  const { chainStore } = useStore();
   const navigate = useNavigate();
+  const chainId = chainStore.current.chainId;
+  const mode = getNativeBridgeModeByChainId(chainId);
 
-  const { chainStore, accountStore, queriesStore } = useStore();
-  const accountInfo = accountStore.getAccount(chainStore.current.chainId);
+  return mode === "none" ? (
+    <HeaderLayout
+      showChainName={false}
+      canChangeChainInfo={false}
+      alternativeTitle={"Bridge History"}
+      onBackButton={() => navigate(-1)}
+      showBottomMenu={false}
+    >
+      <BridgeUnsupportedState />
+    </HeaderLayout>
+  ) : (
+    <SupportedBridgeHistory chainId={chainId} mode={mode} />
+  );
+});
 
-  const current = chainStore.current;
-  const isEvm = isPureEvmChain(current);
-  const currentQueriesStore = queriesStore.get(chainStore.current.chainId);
+const SupportedBridgeHistory: FunctionComponent<{
+  chainId: string;
+  mode: Exclude<NativeFetBridgeMode, "none">;
+}> = observer(({ chainId, mode }) => {
+  const navigate = useNavigate();
+  const { accountStore, queriesStore } = useStore();
+  const accountInfo = accountStore.getAccount(chainId);
+  const isEvm = mode === "ethereum";
+  const currentQueriesStore = queriesStore.get(chainId);
 
   const currentChainBridgeHistoryQuery = isEvm
     ? currentQueriesStore.evm.queryBridgeHistory
@@ -76,7 +104,12 @@ export const BridgeHistoryView: FunctionComponent = observer(() => {
           bridgeHistory.history
             .reverse()
             .map((history) => (
-              <BridgeStatus key={history.swapId} history={history} />
+              <BridgeStatus
+                key={history.swapId}
+                history={history}
+                chainId={chainId}
+                isEvm={isEvm}
+              />
             ))
         )}
       </div>
@@ -84,12 +117,16 @@ export const BridgeHistoryView: FunctionComponent = observer(() => {
   );
 });
 
-const BridgeStatus: FunctionComponent<{ history: BridgeHistory }> = observer(
-  ({ history }) => {
+interface BridgeStatusProps {
+  history: BridgeHistory;
+  chainId: string;
+  isEvm: boolean;
+}
+
+const BridgeStatus: FunctionComponent<BridgeStatusProps> = observer(
+  ({ history, chainId, isEvm }) => {
     const { chainStore, queriesStore } = useStore();
-    const current = chainStore.current;
-    const isEvm = isPureEvmChain(current);
-    const currentQueriesStore = queriesStore.get(chainStore.current.chainId);
+    const currentQueriesStore = queriesStore.get(chainId);
 
     const counterChainSwapStatusQuery = isEvm
       ? currentQueriesStore.cosmwasm.queryBridgeReverseSwapHash
@@ -97,9 +134,9 @@ const BridgeStatus: FunctionComponent<{ history: BridgeHistory }> = observer(
     const reverseSwapHash = counterChainSwapStatusQuery.getReverseSwapHash(
       history.swapId
     );
-    const fetCurrency = chainStore.current.currencies.find(
-      (c) => c.coinDenom === "FET"
-    );
+    const fetCurrency = chainStore
+      .getChain(chainId)
+      .currencies.find((c) => c.coinDenom === "FET");
 
     return (
       <div className={style["bHistory"]}>
@@ -155,10 +192,11 @@ const BridgeStatus: FunctionComponent<{ history: BridgeHistory }> = observer(
                 <img
                   draggable={false}
                   className={style["status"]}
-                  src={require("@assets/svg/" +
-                    `${
-                      history.transactionHash ? "gov-tick.svg" : "gov-clock.svg"
-                    }`)}
+                  src={
+                    history.transactionHash
+                      ? bridgeCompleteIcon
+                      : bridgePendingIcon
+                  }
                 />
               </Button>
               <img
@@ -197,10 +235,11 @@ const BridgeStatus: FunctionComponent<{ history: BridgeHistory }> = observer(
                 <img
                   draggable={false}
                   className={style["status"]}
-                  src={require("@assets/svg/" +
-                    `${
-                      reverseSwapHash.hash ? "gov-tick.svg" : "gov-clock.svg"
-                    }`)}
+                  src={
+                    reverseSwapHash.hash
+                      ? bridgeCompleteIcon
+                      : bridgePendingIcon
+                  }
                 />
               </Button>
             </div>

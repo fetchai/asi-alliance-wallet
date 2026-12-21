@@ -1,6 +1,6 @@
 import {
   Window as FetchBrowserWalletWindow,
-} from "../../packages/wallet-types/src/window";
+} from "@fetchai/wallet-types";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-empty-interface

@@ -1,7 +1,7 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
 import { PageWithView } from "components/page";
 import { useStyle } from "styles/index";
-import { Text, View, ViewStyle } from "react-native";
+import { StyleSheet, Text, View, ViewStyle } from "react-native";
 import { Button } from "components/button";
 import { useSmartNavigation } from "navigation/smart-navigation";
 import { RouteProp, useRoute } from "@react-navigation/native";
@@ -78,20 +78,18 @@ export const RegisterEndScreen: FunctionComponent = observer(() => {
       </View>
       {password && keychainStore.isBiometrySupported ? (
         <View
-          style={
-            [
-              style.flatten([
-                "flex-row",
-                "margin-top-58",
-                "items-center",
-                "padding-18",
-                "border-radius-12",
-                "border-width-1",
-                "border-color-gray-100",
-                "background-color-white",
-              ]),
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten([
+              "flex-row",
+              "margin-top-58",
+              "items-center",
+              "padding-18",
+              "border-radius-12",
+              "border-width-1",
+              "border-color-gray-100",
+              "background-color-white",
+            ]),
+          ])}
         >
           <Text style={style.flatten(["subtitle1", "color-dark"]) as ViewStyle}>
             {keychainStore.biometryType === "FaceID"
@@ -133,9 +131,10 @@ export const RegisterEndScreen: FunctionComponent = observer(() => {
             }
 
             // Definetly, the last key is newest keyring.
-            if (keyRingStore.keyInfos.length > 0) {
+            const keyInfos = keyRingStore.keyInfos;
+            if (keyInfos.length > 0) {
               await keyRingStore.selectKeyRing(
-                keyRingStore.keyInfos[keyRingStore.keyInfos.length - 1].id
+                keyInfos[keyInfos.length - 1].id
               );
             }
             analyticsStore.logEvent("staart_using_your_wallet_click", {

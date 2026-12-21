@@ -1,7 +1,14 @@
 import React, { FunctionComponent, useMemo } from "react";
 import { observer } from "mobx-react-lite";
 import { useStore } from "stores/index";
-import { ActivityIndicator, Text, View, ViewStyle } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  ActivityIndicator,
+  Text,
+  View,
+  ViewStyle,
+} from "react-native";
 import { useStyle } from "styles/index";
 import {
   CosmosQueriesImpl,
@@ -95,24 +102,20 @@ export const DelegationsCard: FunctionComponent<{
           }
         >
           <Text
-            style={
-              [
-                style.flatten(["color-gray-300", "body3"]),
-                { lineHeight: 16 },
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten(["color-gray-300", "body3"]),
+              { lineHeight: 16 },
+            ])}
           >
             Staked balances
           </Text>
           <IconButton
             icon={
               <Text
-                style={
-                  [
-                    style.flatten(["text-caption2", "color-dark", "font-bold"]),
-                    { lineHeight: 14 },
-                  ] as ViewStyle
-                }
+                style={StyleSheet.flatten<TextStyle>([
+                  style.flatten(["text-caption2", "color-dark", "font-bold"]),
+                  { lineHeight: 14 },
+                ])}
               >
                 {validatorsData.length}
               </Text>
@@ -154,16 +157,14 @@ export const DelegationsCard: FunctionComponent<{
                 key={val.operator_address}
                 borderRadius={12}
                 backgroundBlur={false}
-                containerStyle={
-                  [
-                    style.flatten([
-                      "padding-18",
-                      "flex-row",
-                      "background-color-gray-5",
-                    ]),
-                    containerStyle,
-                  ] as ViewStyle
-                }
+                containerStyle={StyleSheet.flatten<ViewStyle>([
+                  style.flatten([
+                    "padding-18",
+                    "flex-row",
+                    "background-color-gray-5",
+                  ]),
+                  containerStyle,
+                ])}
                 onPress={() => {
                   analyticsStore.logEvent("stake_validator_click", {
                     pageName: "Stake",

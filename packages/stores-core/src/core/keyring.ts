@@ -1,8 +1,14 @@
-import { BACKGROUND_PORT, MessageRequester } from "@keplr-wallet/router";
+import {
+  BACKGROUND_PORT,
+  MessageRequester,
+  Message,
+  KeplrError,
+} from "@keplr-wallet/router";
 import {
   autorun,
   computed,
   flow,
+  flowResult,
   makeObservable,
   observable,
   runInAction,
@@ -11,6 +17,8 @@ import { toGenerator } from "@keplr-wallet/common";
 import {
   AppendLedgerExtendedKeysMsg,
   AppendLedgerKeyAppMsg,
+  InitializeEthereumLedgerKeyMsg,
+  NetworkAuthoritySnapshot,
   BIP44HDPath,
   ChangeKeyRingNameMsg,
   ChangeUserPasswordMsg,
@@ -25,6 +33,7 @@ import {
   GetKeyRingStatusOnlyMsg,
   KeyInfo,
   KeyRingStatus,
+  KEYRING_COMMITTED_ERROR_MODULE,
   LockKeyRingMsg,
   NewKeystoneKeyMsg,
   NewLedgerKeyMsg,
@@ -43,7 +52,16 @@ import type {
 import { ChainInfo } from "@keplr-wallet/types";
 import { ChainIdHelper } from "@keplr-wallet/cosmos";
 
+export class KeyRingCommandAfterCommitError extends Error {
+  readonly committed = true;
+  constructor(readonly generation: number) {
+    super("Wallet state committed; refresh before another operation");
+  }
+}
+
 export class KeyRingStore {
+  private publicationEpoch = 0;
+  private statusRequest = 0;
   @observable
   protected _isInitialized: boolean = false;
 
@@ -142,22 +160,60 @@ export class KeyRingStore {
 
   @flow
   *refreshKeyRingStatus() {
+    const epoch = this.publicationEpoch;
+    const request = ++this.statusRequest;
     const msg = new GetKeyRingStatusMsg();
     const result = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
     );
+    if (epoch !== this.publicationEpoch || request !== this.statusRequest)
+      return;
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
     this._needMigration = result.needMigration;
     this._isMigrating = result.isMigrating;
   }
 
+  private async sendIdentityMessage<M extends Message<unknown>>(
+    msg: M
+  ): Promise<M extends Message<infer R> ? R : never> {
+    try {
+      return await this.requester.sendMessage(BACKGROUND_PORT, msg);
+    } catch (error) {
+      if (
+        error instanceof KeplrError &&
+        error.module === KEYRING_COMMITTED_ERROR_MODULE &&
+        Number.isSafeInteger(error.code) &&
+        error.code >= 0
+      ) {
+        try {
+          const result = await this.requester.sendMessage(
+            BACKGROUND_PORT,
+            new GetKeyRingStatusMsg()
+          );
+          runInAction(() => {
+            ++this.publicationEpoch;
+            this._status = result.status;
+            this._keyInfos = result.keyInfos;
+            this._needMigration = result.needMigration;
+            this._isMigrating = result.isMigrating;
+          });
+          this.eventDispatcher.dispatchEvent("keplr_keystorechange");
+        } catch (refreshError) {
+          console.warn("Committed wallet refresh failed", refreshError);
+        }
+        throw new KeyRingCommandAfterCommitError(error.code);
+      }
+      throw error;
+    }
+  }
+
   @flow
   *selectKeyRing(vaultId: string) {
     const msg = new SelectKeyRingMsg(vaultId);
-    const result = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
+    const result = yield* toGenerator(this.sendIdentityMessage(msg));
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
@@ -192,12 +248,12 @@ export class KeyRingStore {
   > {
     const msg = new ComputeNotFinalizedKeyAddressesMsg(vaultId, chainId);
 
-    return await this.requester.sendMessage(BACKGROUND_PORT, msg);
+    return await this.sendIdentityMessage(msg);
   }
 
   async showKeyRing(vaultId: string, password: string) {
     const msg = new ShowSensitiveKeyRingDataMsg(vaultId, password);
-    return await this.requester.sendMessage(BACKGROUND_PORT, msg);
+    return await this.sendIdentityMessage(msg);
   }
 
   @flow
@@ -206,6 +262,7 @@ export class KeyRingStore {
     const result = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
     );
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
@@ -227,9 +284,8 @@ export class KeyRingStore {
       password,
       meta
     );
-    const result = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
+    const result = yield* toGenerator(this.sendIdentityMessage(msg));
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
     this.eventDispatcher.dispatchEvent("keplr_keystorechange");
@@ -254,9 +310,8 @@ export class KeyRingStore {
       password,
       meta
     );
-    const result = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
+    const result = yield* toGenerator(this.sendIdentityMessage(msg));
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
@@ -266,11 +321,26 @@ export class KeyRingStore {
   }
 
   @flow
+  *initializeEthereumLedgerKey(
+    vaultId: string,
+    selection: NetworkAuthoritySnapshot
+  ) {
+    yield* toGenerator(
+      this.sendIdentityMessage(
+        new InitializeEthereumLedgerKeyMsg(vaultId, selection)
+      )
+    );
+    yield* toGenerator(flowResult(this.refreshKeyRingStatus()));
+    this.eventDispatcher.dispatchEvent("keplr_keystorechange");
+  }
+
+  @flow
   *appendLedgerKeyApp(vaultId: string, pubKey: Uint8Array, app: string) {
     const msg = new AppendLedgerKeyAppMsg(vaultId, pubKey, app);
     const result = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
     );
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
@@ -284,6 +354,7 @@ export class KeyRingStore {
     const result = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
     );
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
@@ -297,9 +368,8 @@ export class KeyRingStore {
     password: string | undefined
   ) {
     const msg = new NewKeystoneKeyMsg(multiAccounts, name, password);
-    const result = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
+    const result = yield* toGenerator(this.sendIdentityMessage(msg));
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
@@ -316,9 +386,8 @@ export class KeyRingStore {
     password: string | undefined
   ) {
     const msg = new NewPrivateKeyKeyMsg(privateKey, meta, name, password);
-    const result = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
+    const result = yield* toGenerator(this.sendIdentityMessage(msg));
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
@@ -333,7 +402,9 @@ export class KeyRingStore {
     const result = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
     );
+    ++this.publicationEpoch;
     this._status = result.status;
+    this.eventDispatcher.dispatchEvent("keplr_keystorechange");
   }
 
   @flow
@@ -344,13 +415,13 @@ export class KeyRingStore {
 
     try {
       const msg = new UnlockKeyRingMsg(password);
-      const result = yield* toGenerator(
-        this.requester.sendMessage(BACKGROUND_PORT, msg)
-      );
+      const result = yield* toGenerator(this.sendIdentityMessage(msg));
+      ++this.publicationEpoch;
       this._status = result.status;
       this._keyInfos = result.keyInfos;
 
       this._needMigration = false;
+      this.eventDispatcher.dispatchEvent("keplr_keystorechange");
     } finally {
       // Set the flag to false even if the migration is failed.
       this._isMigrating = false;
@@ -365,9 +436,7 @@ export class KeyRingStore {
 
     try {
       const msg = new UnlockKeyRingMsg(password);
-      const result = yield* toGenerator(
-        this.requester.sendMessage(BACKGROUND_PORT, msg)
-      );
+      const result = yield* toGenerator(this.sendIdentityMessage(msg));
       this._keyInfos = result.keyInfos;
 
       this._needMigration = false;
@@ -396,6 +465,7 @@ export class KeyRingStore {
     const result = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
     );
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
@@ -405,15 +475,12 @@ export class KeyRingStore {
   @flow
   *deleteKeyRing(vaultId: string, password: string) {
     const msg = new DeleteKeyRingMsg(vaultId, password);
-    const result = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
+    const result = yield* toGenerator(this.sendIdentityMessage(msg));
+    ++this.publicationEpoch;
     this._status = result.status;
     this._keyInfos = result.keyInfos;
 
-    if (result.wasSelected && result.status === "unlocked") {
-      this.eventDispatcher.dispatchEvent("keplr_keystorechange");
-    }
+    this.eventDispatcher.dispatchEvent("keplr_keystorechange");
   }
 
   async exportKeyRingDatas(password: string): Promise<ExportKeyRingData[]> {

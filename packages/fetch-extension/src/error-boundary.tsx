@@ -41,6 +41,7 @@ export class ErrorBoundary extends Component<
 
 const ErrorBoundaryView: FunctionComponent = observer(() => {
   const [isLoading, setIsLoading] = useState(false);
+  const [resetFailed, setResetFailed] = useState(false);
 
   const resetStoreQueries = async () => {
     const storageList = await browser.storage.local.get();
@@ -58,6 +59,7 @@ const ErrorBoundaryView: FunctionComponent = observer(() => {
         issue, we recommend deleting the cache data. However, please note that
         we cannot guarantee this will fix the problem.
       </span>
+      {resetFailed && <p role="alert">Could not reset the cache. Try again.</p>}
       <Button
         text="Reset Cache Data"
         color="primary"
@@ -69,12 +71,14 @@ const ErrorBoundaryView: FunctionComponent = observer(() => {
           }
 
           setIsLoading(true);
+          setResetFailed(false);
 
           try {
             await resetStoreQueries();
 
             window.location.reload();
-          } finally {
+          } catch {
+            setResetFailed(true);
             setIsLoading(false);
           }
         }}

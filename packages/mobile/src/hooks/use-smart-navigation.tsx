@@ -126,7 +126,7 @@ export const createSmartNavigatorProvider = <
 >(
   navigator: SmartNavigator<Params, Config>
 ): {
-  SmartNavigatorProvider: FunctionComponent;
+  SmartNavigatorProvider: FunctionComponent<React.PropsWithChildren>;
   useSmartNavigation: () => NavigationProp<
     ReactNavigation.RootParamList | ParamListBase | any
   > & {

@@ -29,10 +29,9 @@ import {
   PermissionManagerStore,
   ChainSuggestStore,
 } from "@keplr-wallet/stores-core";
-import { IBCCurrencyRegistrar } from "@keplr-wallet/stores-ibc";
+import { IBCCurrencyRegistrarInner } from "@keplr-wallet/stores-ibc";
 import { AsyncKVStore } from "../common";
 import { APP_PORT } from "@keplr-wallet/router";
-import { ChainInfoWithCoreTypes } from "@keplr-wallet/background";
 import { RNEnv, RNRouterUI, RNMessageRequesterInternal } from "../router";
 import { ChainStore } from "./chain";
 import EventEmitter from "eventemitter3";
@@ -75,7 +74,7 @@ export class RootStore {
   public readonly priceStore: CoinGeckoPriceStore;
   public readonly tokensStore: TokensStore;
 
-  protected readonly ibcCurrencyRegistrar: IBCCurrencyRegistrar<ChainInfoWithCoreTypes>;
+  protected readonly ibcCurrencyRegistrar: IBCCurrencyRegistrarInner;
   protected readonly gravityBridgeCurrencyRegistrar: GravityBridgeCurrencyRegistrar;
   protected readonly axelarEVMBridgeCurrencyRegistrar: AxelarEVMBridgeCurrencyRegistrar;
 
@@ -159,8 +158,8 @@ export class RootStore {
       new AsyncKVStore("store_chain_config"),
       EmbedChainInfos,
       new RNMessageRequesterInternal(),
-      this.keyRingStore,
-      ObservableQuery.experimentalDeferInitialQueryController
+      ObservableQuery.experimentalDeferInitialQueryController,
+      () => this.keyRingStore.selectedKeyInfo?.id
     );
 
     this.queriesStore = new QueriesStore(
@@ -661,7 +660,7 @@ export class RootStore {
         }
       })
       .catch((e) => console.log("Failed to restore currency", e));
-    reaction(
+    this.stopCurrencySync = reaction(
       () => this.priceStore.defaultVsCurrency,
       (vsCurrency) => {
         uiSettingsStore
@@ -683,16 +682,14 @@ export class RootStore {
       this.interactionStore
     );
 
-    this.ibcCurrencyRegistrar =
-      new IBCCurrencyRegistrar<ChainInfoWithCoreTypes>(
-        new AsyncKVStore("store_test_ibc_currency_registrar"),
-        24 * 3600 * 1000,
-        24 * 3600 * 1000,
-        this.chainStore,
-        this.accountStore,
-        this.queriesStore,
-        this.queriesStore
-      );
+    this.ibcCurrencyRegistrar = new IBCCurrencyRegistrarInner(
+      new AsyncKVStore("store_test_ibc_currency_registrar"),
+      24 * 3600 * 1000,
+      60 * 60 * 1000,
+      this.chainStore,
+      this.accountStore,
+      this.queriesStore
+    );
 
     this.gravityBridgeCurrencyRegistrar = new GravityBridgeCurrencyRegistrar(
       new AsyncKVStore("store_gravity_bridge_currency_registrar"),
@@ -770,6 +767,13 @@ export class RootStore {
         },
       }
     );
+  }
+
+  private readonly stopCurrencySync: () => void;
+
+  dispose(): void {
+    this.stopCurrencySync();
+    this.chainStore.dispose();
   }
 }
 

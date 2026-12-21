@@ -61,3 +61,11 @@
     font-weight: bold;
   }
 }
+
+.token-name-trigger {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

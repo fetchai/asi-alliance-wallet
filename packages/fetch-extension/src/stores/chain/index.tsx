@@ -4,6 +4,7 @@ import {
   computed,
   makeObservable,
   flow,
+  flowResult,
   autorun,
   runInAction,
   toJS,
@@ -19,12 +20,15 @@ import {
 import { ChainInfo, ModularChainInfo, AppCurrency } from "@keplr-wallet/types";
 import {
   ChainInfoWithCoreTypes,
-  GetChainInfosWithCoreTypesMsg,
+  GetNetworkProjectionMsg,
+  NetworkProjection,
   RemoveSuggestedChainInfoMsg,
   SetChainEndpointsMsg,
   ClearChainEndpointsMsg,
   SuggestChainInfoMsg,
   SetSelectedChainMsg,
+  SelectSelectedChainMsg,
+  NetworkAuthoritySnapshot,
   TryUpdateAllChainInfosMsg,
   GetEnabledChainIdentifiersMsg,
   GetTokenScansMsg,
@@ -42,7 +46,23 @@ import {
 } from "@keplr-wallet/background";
 import { BACKGROUND_PORT } from "@keplr-wallet/router";
 import { MessageRequester } from "@keplr-wallet/router";
-import { KVStore, toGenerator } from "@keplr-wallet/common";
+import {
+  KVStore,
+  toGenerator,
+  createNetworkProjectionController,
+  createProjectionHydrationGate,
+  applyNetworkProjectionBundle,
+  applySelectedChainAuthority,
+  createEndpointsQueryRefreshLatch,
+  armEndpointsQueryRefresh,
+  noteEndpointsMutationSyncOutcome,
+  shouldRefreshQueriesOnAcceptedApply,
+  NetworkProjectionController,
+  ProjectionSyncOutcome,
+  ProjectionHydrationGate,
+  EndpointsQueryRefreshLatch,
+} from "@keplr-wallet/common";
+import { selectChainAndPersistWiring } from "./select-chain-and-persist-wiring";
 import { ChainIdHelper } from "@keplr-wallet/cosmos";
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { KeyRingStore } from "@keplr-wallet/stores-core";
@@ -83,7 +103,6 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
   @observable
   protected _isInitializing: boolean = false;
-  protected deferChainIdSelect: string = "";
 
   @observable
   protected chainInfoInUIConfig: {
@@ -93,11 +112,28 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
   @observable
   protected _showTestnet: boolean = false;
 
+  @observable
+  protected _acceptedRevision = 0;
+  @observable
+  protected _acceptedConfigGeneration = 0;
+  @observable
+  protected _projectionReady = false;
+  protected readonly projectionController: NetworkProjectionController;
+  // Each write owns its completion and retry state. Another mutation may still
+  // be awaiting delivery when an earlier mutation's projection finishes.
+  protected readonly endpointsQueryRefreshLatches =
+    new Set<EndpointsQueryRefreshLatch>();
+  protected readonly projectionHydrationGate: ProjectionHydrationGate;
+  protected readonly initialization: Promise<void>;
+
   constructor(
     protected readonly kvStore: KVStore,
     protected readonly embedChainInfos: (ModularChainInfo | ChainInfo)[],
     protected readonly requester: MessageRequester,
-    protected readonly keyRingStore: KeyRingStore,
+    protected readonly keyRingStore: Pick<
+      KeyRingStore,
+      "selectedKeyInfo" | "status" | "waitUntilInitialized"
+    >,
     protected readonly updateAllChainInfo: boolean,
     protected readonly deferInitialQueryController: DeferInitialQueryController
   ) {
@@ -123,9 +159,27 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
       ChainIdHelper.parse(embedChainInfos[0].chainId).identifier,
     ];
 
+    this.projectionController =
+      createNetworkProjectionController<NetworkProjection>({
+        pullBundle: () =>
+          this.requester.sendMessage(
+            BACKGROUND_PORT,
+            new GetNetworkProjectionMsg()
+          ),
+        applyBundle: (bundle) => this.applyProjectionBundle(bundle),
+      });
+    this.projectionHydrationGate = createProjectionHydrationGate({
+      releaseInitialQueries: () => this.deferInitialQueryController.ready(),
+      setInitializing: (value) =>
+        runInAction(() => {
+          this._isInitializing = value;
+        }),
+    });
     makeObservable(this);
-
-    this.init();
+    this.initialization = flowResult(this.init());
+    // Legacy construction is fire-and-forget. Required callers await the same
+    // bounded initialization promise through waitUntilInitialized().
+    void this.initialization.catch(() => undefined);
   }
 
   get isInitializing(): boolean {
@@ -133,21 +187,85 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
   }
 
   async waitUntilInitialized(): Promise<void> {
-    if (!this.isInitializing) {
-      return;
+    await this.initialization;
+    this.assertNetworkProjectionReady();
+  }
+
+  get acceptedRevision(): number {
+    return this._acceptedRevision;
+  }
+  get projectionReady(): boolean {
+    return this._projectionReady;
+  }
+
+  assertNetworkProjectionReady(): void {
+    if (!this._projectionReady) {
+      throw new Error("network_projection_not_ready");
     }
+  }
 
-    return new Promise((resolve) => {
-      const disposal = autorun(() => {
-        if (!this.isInitializing) {
-          resolve();
+  invalidateNetworkProjection(): void {
+    this.projectionController.invalidate();
+  }
+  syncNetworkProjection(): Promise<ProjectionSyncOutcome> {
+    return this.projectionController.syncNow();
+  }
+  cancelPendingNetworkProjectionRetry(): void {
+    this.projectionController.cancelPendingRetry();
+  }
+  dispose(): void {
+    this.projectionController.dispose();
+  }
 
-          if (disposal) {
-            disposal();
-          }
+  protected applyProjectionBundle(
+    bundle: NetworkProjection
+  ): "accepted" | "rejected" {
+    if (this.projectionController.disposed) return "rejected";
+    const result = runInAction(() =>
+      applyNetworkProjectionBundle(
+        {
+          getLocalConfigGeneration: () => this._acceptedConfigGeneration,
+          setLocalConfigGeneration: (generation) => {
+            this._acceptedConfigGeneration = generation;
+          },
+          getLocalSnapshot: () => ({
+            chainId: this._selectedChainId,
+            revision: this._acceptedRevision,
+          }),
+          setLocalSnapshot: (snapshot) => {
+            this._selectedChainId = snapshot.chainId;
+            this._acceptedRevision = snapshot.revision;
+          },
+          // Validate selection against every modular family, then apply both registries
+          // in the same MobX action. No Cosmos-only registry conversion.
+          setChainInfos: () =>
+            this.setEmbeddedChainInfosV2({
+              chainInfos: bundle.chainInfos,
+              modulrChainInfos: bundle.modularChainInfos,
+            }),
+        },
+        {
+          selection: bundle.selection,
+          configGeneration: bundle.configGeneration,
+          chainInfos: [...bundle.chainInfos, ...bundle.modularChainInfos],
         }
-      });
+      )
+    );
+    if (result === "stale" || result === "protocol-violation")
+      return "rejected";
+    runInAction(() => {
+      this._projectionReady = true;
     });
+    this.projectionHydrationGate.onPullSucceeded();
+    let refreshQueries = false;
+    for (const latch of this.endpointsQueryRefreshLatches) {
+      if (shouldRefreshQueriesOnAcceptedApply(latch)) refreshQueries = true;
+      if (!latch.pending) this.endpointsQueryRefreshLatches.delete(latch);
+    }
+    if (refreshQueries) {
+      ObservableQuery.refreshAllObserved();
+    }
+    return "accepted";
   }
 
   @computed
@@ -468,36 +586,35 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
   @flow
   *toggleChainInfoInUI(...chainIds: string[]) {
-    if (!this.keyRingStore.selectedKeyInfo) {
-      return;
-    }
+    this.assertNetworkProjectionReady();
+    const vaultId = this.keyRingStore.selectedKeyInfo?.id;
+    if (!vaultId) return;
 
-    const msg = new ToggleChainsMsg(
-      this.keyRingStore.selectedKeyInfo.id,
-      chainIds
+    const enabled = yield* toGenerator(
+      this.requester.sendMessage(
+        BACKGROUND_PORT,
+        new ToggleChainsMsg(vaultId, chainIds)
+      )
     );
-    this._enabledChainIdentifiers = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
+    if (this.keyRingStore.selectedKeyInfo?.id === vaultId) {
+      this._enabledChainIdentifiers = enabled;
+    }
   }
 
   @flow
   *enableChainInfoInUI(...chainIds: string[]) {
-    if (!this.keyRingStore.selectedKeyInfo) {
-      return;
+    this.assertNetworkProjectionReady();
+    const vaultId = this.keyRingStore.selectedKeyInfo?.id;
+    if (vaultId) {
+      yield* toGenerator(
+        flowResult(this.enableChainInfoInUIWithVaultId(vaultId, ...chainIds))
+      );
     }
-
-    const msg = new EnableChainsMsg(
-      this.keyRingStore.selectedKeyInfo.id,
-      chainIds
-    );
-    this._enabledChainIdentifiers = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
   }
 
   @flow
   *enableChainInfoInUIWithVaultId(vaultId: string, ...chainIds: string[]) {
+    this.assertNetworkProjectionReady();
     const msg = new EnableChainsMsg(vaultId, chainIds);
     const enabledChainIdentifiers = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
@@ -509,21 +626,18 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
   @flow
   *disableChainInfoInUI(...chainIds: string[]) {
-    if (!this.keyRingStore.selectedKeyInfo) {
-      return;
+    this.assertNetworkProjectionReady();
+    const vaultId = this.keyRingStore.selectedKeyInfo?.id;
+    if (vaultId) {
+      yield* toGenerator(
+        flowResult(this.disableChainInfoInUIWithVaultId(vaultId, ...chainIds))
+      );
     }
-
-    const msg = new DisableChainsMsg(
-      this.keyRingStore.selectedKeyInfo.id,
-      chainIds
-    );
-    this._enabledChainIdentifiers = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
   }
 
   @flow
   *disableChainInfoInUIWithVaultId(vaultId: string, ...chainIds: string[]) {
+    this.assertNetworkProjectionReady();
     const msg = new DisableChainsMsg(vaultId, chainIds);
     const enabledChainIdentifiers = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
@@ -535,6 +649,7 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
   @flow
   *dismissNewTokenFoundInMain() {
+    this.assertNetworkProjectionReady();
     const msg = new DismissNewTokenFoundInMainMsg(
       this.keyRingStore.selectedKeyInfo?.id ?? ""
     );
@@ -555,21 +670,8 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
     yield this.keyRingStore.waitUntilInitialized();
 
-    const lastViewChainId = yield* toGenerator(
-      this.kvStore.get<string>("extension_last_view_chain_id")
-    );
-
-    if (!this.deferChainIdSelect) {
-      if (lastViewChainId) {
-        this.selectChain(lastViewChainId);
-      }
-    }
-
-    if (this.deferChainIdSelect) {
-      this.selectChain(this.deferChainIdSelect);
-      this.deferChainIdSelect = "";
-    }
-
+    // NetworkAuthority consumes the legacy last-view hint once, before its first
+    // durable snapshot. Every surface thereafter hydrates that authority.
     const lastViewShowTestnet = yield* toGenerator(
       this.kvStore.get<boolean>("extension_last_view_show_testnet")
     );
@@ -621,7 +723,9 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
       }
     });
 
-    this._isInitializing = false;
+    // Only an accepted authoritative bundle releases initialization/queries.
+
+    if (!this.projectionReady) return;
 
     // Must not wait!!
     if (!this.updateAllChainInfo) {
@@ -632,6 +736,7 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
   }
 
   async tryUpdateEnabledChainInfos(): Promise<void> {
+    this.assertNetworkProjectionReady();
     const msg = new TryUpdateEnabledChainInfosMsg();
     const updated = await this.requester.sendMessage(BACKGROUND_PORT, msg);
     if (updated) {
@@ -640,6 +745,7 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
   }
 
   async tryUpdateAllChainInfos(): Promise<void> {
+    this.assertNetworkProjectionReady();
     const msg = new TryUpdateAllChainInfosMsg();
     const updated = await this.requester.sendMessage(BACKGROUND_PORT, msg);
     if (updated) {
@@ -649,18 +755,12 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
   @flow
   *updateChainInfosFromBackground() {
-    const msg = new GetChainInfosWithCoreTypesMsg();
-    const result = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
-    this.setEmbeddedChainInfosV2({
-      chainInfos: result.chainInfos,
-      modulrChainInfos: result.modulrChainInfos,
-    });
+    return yield* toGenerator(this.syncNetworkProjection());
   }
 
   @flow
   *enableVaultsWithCosmosAddress(chainId: string, bech32Address: string) {
+    this.assertNetworkProjectionReady();
     const msg = new EnableVaultsWithCosmosAddressMsg(chainId, bech32Address);
     const res = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
@@ -683,9 +783,11 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
     const id = this.keyRingStore.selectedKeyInfo.id;
     const msg = new GetEnabledChainIdentifiersMsg(id);
-    this._enabledChainIdentifiers = yield* toGenerator(
+    const enabled = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
     );
+    if (this.keyRingStore.selectedKeyInfo?.id !== id) return;
+    this._enabledChainIdentifiers = enabled;
 
     const getTokenScansResult = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, new GetTokenScansMsg(id))
@@ -733,7 +835,9 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
       }
     })();
 
-    this._lastSyncedEnabledChainsVaultId = id;
+    if (this.keyRingStore.selectedKeyInfo?.id === id) {
+      this._lastSyncedEnabledChainsVaultId = id;
+    }
   }
 
   // Enabled chains depends on the selected key info.
@@ -836,14 +940,77 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
     return this._showTestnet;
   }
 
-  @action
-  selectChain(chainId: string) {
-    if (this._isInitializing) {
-      this.deferChainIdSelect = chainId;
+  // Keep the legacy void-response public message. Its awaited response is a
+  // durable commit; the atomic read supplies the committed authority ACK.
+  protected async requestSelectedChainAck(
+    chainId: string,
+    expectedSelection?: NetworkAuthoritySnapshot
+  ) {
+    let selection: NetworkAuthoritySnapshot;
+    if (expectedSelection) {
+      selection = await this.requester.sendMessage(
+        BACKGROUND_PORT,
+        new SelectSelectedChainMsg(chainId, expectedSelection)
+      );
+    } else {
+      await this.requester.sendMessage(
+        BACKGROUND_PORT,
+        new SetSelectedChainMsg(chainId)
+      );
+      const bundle = await this.requester.sendMessage(
+        BACKGROUND_PORT,
+        new GetNetworkProjectionMsg()
+      );
+      selection = bundle.selection;
     }
-    this._selectedChainId = chainId;
-    const msg = new SetSelectedChainMsg(this._selectedChainId);
-    this.requester.sendMessage(BACKGROUND_PORT, msg);
+    const decision = applySelectedChainAuthority(
+      { chainId: this._selectedChainId, revision: this._acceptedRevision },
+      selection
+    );
+    if (decision === "stale" || decision === "protocol-violation") {
+      await this.syncNetworkProjection();
+      throw new Error("network_selection_invalid_ack");
+    }
+    if (selection.chainId !== chainId) {
+      // Another surface committed a later selection. Project it; never claim it
+      // was the requested ACK, persist the requested id, or restore stale state.
+      await this.syncNetworkProjection();
+      throw new Error("network_selection_superseded");
+    }
+    return selection;
+  }
+
+  get selectionSnapshot(): NetworkAuthoritySnapshot {
+    return { chainId: this.selectedChainId, revision: this.acceptedRevision };
+  }
+
+  async selectChain(
+    chainId: string,
+    expectedSelection?: NetworkAuthoritySnapshot
+  ): Promise<void> {
+    this.assertNetworkProjectionReady();
+    return flowResult(this.selectChainAndPersist(chainId, expectedSelection));
+  }
+
+  @flow
+  *selectChainAndPersist(
+    chainId: string,
+    expectedSelection?: NetworkAuthoritySnapshot
+  ) {
+    this.assertNetworkProjectionReady();
+    yield* selectChainAndPersistWiring(
+      {
+        sendSelectSelectedChain: (id) =>
+          this.requestSelectedChainAck(id, expectedSelection),
+        syncProjection: () => this.syncNetworkProjection(),
+        saveLastViewChainId: () => {
+          if (this.selectedChainId !== chainId)
+            throw new Error("network_selection_superseded");
+          return flowResult(this.saveLastViewChainId());
+        },
+      },
+      chainId
+    );
   }
 
   @action
@@ -879,33 +1046,29 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
 
   @flow
   protected *getChainInfosFromBackground() {
-    const msg = new GetChainInfosWithCoreTypesMsg();
-    const result = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
-    this.setEmbeddedChainInfos(result.chainInfos);
+    return yield* toGenerator(this.syncNetworkProjection());
   }
 
   @flow
   *removeChainInfo(chainId: string) {
+    this.assertNetworkProjectionReady();
     const msg = new RemoveSuggestedChainInfoMsg(chainId);
-    const chainInfos = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
-
-    this.setEmbeddedChainInfos(chainInfos.modularChainInfos);
+    yield* toGenerator(this.requester.sendMessage(BACKGROUND_PORT, msg));
+    return yield* toGenerator(this.syncNetworkProjection());
   }
 
   @flow
   *addCustomChainInfo(chainInfo: ChainInfo) {
+    this.assertNetworkProjectionReady();
     const msg = new SuggestChainInfoMsg(chainInfo);
     yield* toGenerator(this.requester.sendMessage(BACKGROUND_PORT, msg));
 
-    yield this.getChainInfosFromBackground();
+    return yield* toGenerator(this.syncNetworkProjection());
   }
 
   @flow
   *tryUpdateChain(_chainId: string) {
+    this.assertNetworkProjectionReady();
     const msg = new TryUpdateAllChainInfosMsg();
     const result = yield* toGenerator(
       this.requester.sendMessage(BACKGROUND_PORT, msg)
@@ -921,42 +1084,56 @@ export class ChainStore extends BaseChainStore<ChainInfoWithCoreTypes> {
     rpc: string | undefined,
     rest: string | undefined
   ) {
+    this.assertNetworkProjectionReady();
     const msg = new SetChainEndpointsMsg(chainId, rpc, rest, undefined);
-    const res = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
-
-    this.setEmbeddedChainInfosV2({
-      chainInfos: res.chainInfos,
-      modulrChainInfos: res.modularChainInfos,
-    });
-
-    ObservableQuery.refreshAllObserved();
+    const latch = createEndpointsQueryRefreshLatch();
+    armEndpointsQueryRefresh(latch);
+    this.endpointsQueryRefreshLatches.add(latch);
+    try {
+      yield* toGenerator(this.requester.sendMessage(BACKGROUND_PORT, msg));
+    } catch (error) {
+      this.endpointsQueryRefreshLatches.delete(latch);
+      throw error;
+    }
+    const outcome = yield* toGenerator(this.syncNetworkProjection());
+    noteEndpointsMutationSyncOutcome(latch, outcome);
+    if (!latch.pending) this.endpointsQueryRefreshLatches.delete(latch);
+    return outcome;
   }
 
   @flow
   *resetChainEndpoints(chainId: string) {
-    const msg = new ClearChainEndpointsMsg(chainId);
-    const newChainInfos = yield* toGenerator(
-      this.requester.sendMessage(BACKGROUND_PORT, msg)
-    );
-
-    this.setEmbeddedChainInfosV2({
-      chainInfos: newChainInfos.chainInfos,
-      modulrChainInfos: newChainInfos.modularChainInfos,
-    });
-
-    ObservableQuery.refreshAllObserved();
+    this.assertNetworkProjectionReady();
+    const latch = createEndpointsQueryRefreshLatch();
+    armEndpointsQueryRefresh(latch);
+    this.endpointsQueryRefreshLatches.add(latch);
+    try {
+      yield* toGenerator(
+        this.requester.sendMessage(
+          BACKGROUND_PORT,
+          new ClearChainEndpointsMsg(chainId)
+        )
+      );
+    } catch (error) {
+      this.endpointsQueryRefreshLatches.delete(latch);
+      throw error;
+    }
+    const outcome = yield* toGenerator(this.syncNetworkProjection());
+    noteEndpointsMutationSyncOutcome(latch, outcome);
+    if (!latch.pending) this.endpointsQueryRefreshLatches.delete(latch);
+    return outcome;
   }
 
   // I use Async, Await because it doesn't change the state value.
   async clearClearAllSuggestedChainInfos() {
+    this.assertNetworkProjectionReady();
     const msg = new ClearAllSuggestedChainInfosMsg();
     await this.requester.sendMessage(BACKGROUND_PORT, msg);
   }
 
   // I use Async, Await because it doesn't change the state value.
   async clearAllChainEndpoints() {
+    this.assertNetworkProjectionReady();
     const msg = new ClearAllChainEndpointsMsg();
     await this.requester.sendMessage(BACKGROUND_PORT, msg);
   }

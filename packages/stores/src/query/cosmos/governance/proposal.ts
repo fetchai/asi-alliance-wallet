@@ -37,6 +37,8 @@ export class ObservableQueryProposal extends ObservableQueryTendermint<QueryTall
   }
 
   protected override canFetch(): boolean {
+    if (this.chainGetter.getChain(this.chainId).features?.includes("cardano"))
+      return false;
     // avoid fetching the endpoint for evm networks
     const chainInfo = this.chainGetter.getChain(this.chainId);
     const isEvm =

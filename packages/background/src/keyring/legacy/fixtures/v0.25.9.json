@@ -1,0 +1,269 @@
+{
+  "release": "v0.25.9",
+  "source_sha": "51d3bf2a10ef7e92f163b614e836ad450edecb87",
+  "password": "public-legacy-migration-password",
+  "disabled": ["disabled"],
+  "wallets": [
+    {
+      "version": "1.2",
+      "type": "mnemonic",
+      "coinTypeForChain": {
+        "cosmos": 118
+      },
+      "curve": "secp256k1",
+      "bip44HDPath": {
+        "account": 0,
+        "change": 0,
+        "addressIndex": 0
+      },
+      "meta": {
+        "name": "v0.25.9-mnemonic12",
+        "__id__": "0"
+      },
+      "crypto": {
+        "cipher": "aes-128-ctr",
+        "cipherparams": {
+          "iv": "fcb17090a149e8f12033bfa7fefd1662"
+        },
+        "ciphertext": "ef1b7ee7688b90f30f2001d6b4e38e1b7b7d6fd5afc35235c738570a85306b3c5dc6eb00e6aa1443cfdad2b486abcd88f5e4a3004eb21acb0986f75096cd011f803bc61238c02c4b07b8d4734e9c0db498cf6711f348d55f3b3895189e",
+        "kdf": "pbkdf2",
+        "kdfparams": {
+          "salt": "bb122ca09069ed70caea85590d2a86b34b04ddb417ab54b2b4c5654a8f992369",
+          "dklen": 32,
+          "n": 131072,
+          "r": 8,
+          "p": 1
+        },
+        "mac": "dd517591f04a8d187d4c83bc1dbab27d9aedcea132fc05adb6520d5a1dee43b8"
+      }
+    },
+    {
+      "version": "1.2",
+      "type": "mnemonic",
+      "coinTypeForChain": {
+        "cosmos": 330
+      },
+      "curve": "secp256k1",
+      "bip44HDPath": {
+        "account": 2,
+        "change": 0,
+        "addressIndex": 3
+      },
+      "meta": {
+        "name": "v0.25.9-mnemonic24-account2",
+        "__id__": "1"
+      },
+      "crypto": {
+        "cipher": "aes-128-ctr",
+        "cipherparams": {
+          "iv": "aa02daab6a121034b3b53dd7db519043"
+        },
+        "ciphertext": "ec54c077058c2df3882bd28a5b4262e35f4039e0352f9692566f312ea671c2616e2ace82452fb1f4c30e970c6a719a410b8cf8b213d5fdab6f873365cf2e612771bf54a4cc02f1a20b29ed84201d68272a550a861d92588b0e4ef950f27e21849595e2b40e967d48a98c0e02b9163eb9be2c901aa10e48ffcc0ba388d683402f2832969739982405490067760167a87c55b98c9aaf4efd0c8773191e3bc176140b64fba74f58c3b3a75c1742d0c15aa6b3625d03f22d6827dba668",
+        "kdf": "sha256",
+        "kdfparams": {
+          "salt": "3dab5f2d729d55e124eee9eadc86f7cef436df6bb21c971dd7c6d4a55bb241c3",
+          "dklen": 32,
+          "n": 131072,
+          "r": 8,
+          "p": 1
+        },
+        "mac": "4c1427890bda3443e312e8cf17a50d4ad2fec3c88fc9363ef915bb0a5dc75769"
+      }
+    },
+    {
+      "version": "1.2",
+      "type": "privateKey",
+      "coinTypeForChain": {},
+      "curve": "secp256k1",
+      "meta": {
+        "name": "v0.25.9-privateKey",
+        "__id__": "2",
+        "email": "public@example.invalid",
+        "socialType": "google"
+      },
+      "crypto": {
+        "cipher": "aes-128-ctr",
+        "cipherparams": {
+          "iv": "b23096f0c798835188b00ef7fdd536d4"
+        },
+        "ciphertext": "36800fa021a0c77f4a65169a5c7ca41ea8aa25e9c1ad04ea2a1d9a93a97feba5e9044e539fd1d91e70d296672ca7831dd9f59f881c68d70bb563d75705e8ea5a",
+        "kdf": "scrypt",
+        "kdfparams": {
+          "salt": "ddf337b30ab4b3da973073411f3bafc52fbf87b2d45afde7222308ce3338351c",
+          "dklen": 32,
+          "n": 131072,
+          "r": 8,
+          "p": 1
+        },
+        "mac": "c5c075347f23a9753051394bb8c785a99dc99198cf6539aae679308d4afc2b9d"
+      }
+    },
+    {
+      "version": "1.2",
+      "type": "ledger",
+      "coinTypeForChain": {},
+      "curve": "secp256k1",
+      "bip44HDPath": {
+        "account": 1,
+        "change": 0,
+        "addressIndex": 0
+      },
+      "meta": {
+        "name": "v0.25.9-ledgerStructured",
+        "__id__": "3",
+        "__ledger__cosmos_app_like__": "Terra"
+      },
+      "crypto": {
+        "cipher": "aes-128-ctr",
+        "cipherparams": {
+          "iv": "c6f95b4fa965bff1fed3a8b98dca2c1c"
+        },
+        "ciphertext": "8fb615d26caa604bfa2246fcfe588738e7bfab83ceeaa7a5791675a39b13044cb6a1949f239d4d671a72a4ad654de2dc7594c7579d497b80c7ea3382d0c1a3bc8ba1cffaba3b3935eee3314f3f66c42cff894d4f08cd6ad365145073f318703d266a53d55327214983ed9bcf4c1bf5c0281043c041e515847ad3c7581c840cd1a7c5fc7908e7d171c8b9090dd03766c2ea88cf7d176e0333ebac4e24c13976",
+        "kdf": "pbkdf2",
+        "kdfparams": {
+          "salt": "f81d780bb5318cb755311c8a2ebc1eaf6ff97b436b36c50b327872955a8106f6",
+          "dklen": 32,
+          "n": 131072,
+          "r": 8,
+          "p": 1
+        },
+        "mac": "6621e54414acfdff3d4445c601ba3f0a611d5aa474cfeda1e496e535a07ef58e"
+      }
+    },
+    {
+      "version": "1.2",
+      "type": "ledger",
+      "coinTypeForChain": {},
+      "curve": "secp256k1",
+      "bip44HDPath": {
+        "account": 0,
+        "change": 0,
+        "addressIndex": 0
+      },
+      "meta": {
+        "name": "v0.25.9-ledgerHex-reader-compatible",
+        "__id__": "4"
+      },
+      "crypto": {
+        "cipher": "aes-128-ctr",
+        "cipherparams": {
+          "iv": "85a1cad35e58c0516d24a77978f36df9"
+        },
+        "ciphertext": "f274fd560f22ed99c45ca475802488e2f5c3bade39afbfb4498c53218c9799acf3c766fd1411c0eb51424418e0cfd423c4b6f5ce85b9436c150f14dea2d3db637548",
+        "kdf": "sha256",
+        "kdfparams": {
+          "salt": "19824aaebe4bee06d80aa35a1bca2e1e668c3d6529efdcb5d8e0429c09d3eea2",
+          "dklen": 32,
+          "n": 131072,
+          "r": 8,
+          "p": 1
+        },
+        "mac": "d14c4341a326584157d0aff3879c217f4db3ce729eb6232ed01a7872116e8c2a"
+      }
+    }
+  ],
+  "selected": {
+    "version": "1.2",
+    "type": "mnemonic",
+    "coinTypeForChain": {
+      "cosmos": 330
+    },
+    "curve": "secp256k1",
+    "bip44HDPath": {
+      "account": 2,
+      "change": 0,
+      "addressIndex": 3
+    },
+    "meta": {
+      "name": "v0.25.9-mnemonic24-account2",
+      "__id__": "1"
+    },
+    "crypto": {
+      "cipher": "aes-128-ctr",
+      "cipherparams": {
+        "iv": "aa02daab6a121034b3b53dd7db519043"
+      },
+      "ciphertext": "ec54c077058c2df3882bd28a5b4262e35f4039e0352f9692566f312ea671c2616e2ace82452fb1f4c30e970c6a719a410b8cf8b213d5fdab6f873365cf2e612771bf54a4cc02f1a20b29ed84201d68272a550a861d92588b0e4ef950f27e21849595e2b40e967d48a98c0e02b9163eb9be2c901aa10e48ffcc0ba388d683402f2832969739982405490067760167a87c55b98c9aaf4efd0c8773191e3bc176140b64fba74f58c3b3a75c1742d0c15aa6b3625d03f22d6827dba668",
+      "kdf": "sha256",
+      "kdfparams": {
+        "salt": "3dab5f2d729d55e124eee9eadc86f7cef436df6bb21c971dd7c6d4a55bb241c3",
+        "dklen": 32,
+        "n": 131072,
+        "r": 8,
+        "p": 1
+      },
+      "mac": "4c1427890bda3443e312e8cf17a50d4ad2fec3c88fc9363ef915bb0a5dc75769"
+    }
+  },
+  "expectations": [
+    {
+      "label": "mnemonic12",
+      "type": "mnemonic",
+      "index": 0,
+      "text": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      "path": {
+        "account": 0,
+        "change": 0,
+        "addressIndex": 0
+      },
+      "coins": {
+        "cosmos": 118
+      },
+      "cosmosPublicKey": "024f4e2ad99c34d60b9ba6283c9431a8418af8673212961f97a77b6377fcd05b62"
+    },
+    {
+      "label": "mnemonic24-account2",
+      "type": "mnemonic",
+      "index": 1,
+      "text": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "path": {
+        "account": 2,
+        "change": 0,
+        "addressIndex": 3
+      },
+      "coins": {
+        "cosmos": 330
+      },
+      "cosmosPublicKey": "02f845bbeda41b5db8ec72fd097685720edfca8694aa347c5c26d6eb82c6326c7f"
+    },
+    {
+      "label": "privateKey",
+      "type": "privateKey",
+      "index": 2,
+      "text": "0000000000000000000000000000000000000000000000000000000000000001",
+      "path": {
+        "account": 0,
+        "change": 0,
+        "addressIndex": 0
+      },
+      "coins": {},
+      "cosmosPublicKey": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    },
+    {
+      "label": "ledgerStructured",
+      "type": "ledger",
+      "index": 3,
+      "text": "{\"cosmos\":\"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798\",\"ethereum\":\"02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5\"}",
+      "path": {
+        "account": 1,
+        "change": 0,
+        "addressIndex": 0
+      },
+      "coins": {},
+      "cosmosPublicKey": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    },
+    {
+      "label": "ledgerHex-reader-compatible",
+      "type": "ledger",
+      "index": 4,
+      "text": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "path": {
+        "account": 0,
+        "change": 0,
+        "addressIndex": 0
+      },
+      "coins": {},
+      "cosmosPublicKey": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    }
+  ]
+}

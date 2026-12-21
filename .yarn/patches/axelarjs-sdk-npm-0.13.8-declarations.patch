@@ -1,0 +1,42 @@
+diff --git a/dist/src/libs/TransactionRecoveryApi/AxelarGMPRecoveryAPI.d.ts b/dist/src/libs/TransactionRecoveryApi/AxelarGMPRecoveryAPI.d.ts
+--- a/dist/src/libs/TransactionRecoveryApi/AxelarGMPRecoveryAPI.d.ts
++++ b/dist/src/libs/TransactionRecoveryApi/AxelarGMPRecoveryAPI.d.ts
+@@ -4,7 +4,7 @@
+ import { AxelarRecoveryApi } from "./AxelarRecoveryApi";
+ import { AxelarQueryAPI } from "../AxelarQueryAPI";
+ import { EventResponse } from "@axelar-network/axelarjs-types/axelar/evm/v1beta1/query";
+-import { ChainInfo } from "src/chains/types";
++import { ChainInfo } from "../../chains/types";
+ import { Coin, OfflineSigner } from "@cosmjs/proto-signing";
+ import { DeliverTxResponse, SigningStargateClient, StdFee } from "@cosmjs/stargate";
+ export declare const GMPErrorMap: Record<string, ApproveGatewayError>;
+@@ -121,7 +121,7 @@
+      * @returns Promise<string> - The gas fee to be paid at source chain
+      */
+     calculateGasFee(txHash: string, sourceChain: EvmChain, destinationChain: EvmChain, gasTokenSymbol: GasToken | string, options: QueryGasFeeOptions): Promise<string>;
+-    getEventIndex(chain: string, txHash: string): Promise<Nullable<number>>;
++    getEventIndex(chain: string, txHash: string): Promise<number | undefined>;
+     addGasToCosmosChain({ autocalculateGasOptions, sendOptions, ...params }: AddGasParams): Promise<AddGasResponse>;
+     /**
+      * Pay native token as gas fee for the given transaction hash.
+diff --git a/dist/src/libs/TransactionRecoveryApi/AxelarRecoveryApi.d.ts b/dist/src/libs/TransactionRecoveryApi/AxelarRecoveryApi.d.ts
+--- a/dist/src/libs/TransactionRecoveryApi/AxelarRecoveryApi.d.ts
++++ b/dist/src/libs/TransactionRecoveryApi/AxelarRecoveryApi.d.ts
+@@ -2,7 +2,7 @@
+ import { AxelarRecoveryAPIConfig, Environment, EvmWalletDetails } from "../types";
+ import { EvmChain } from "../../constants/EvmChain";
+ import EVMClient from "./client/EVMClient";
+-import { ChainInfo } from "src/chains/types";
++import { ChainInfo } from "../../chains/types";
+ export declare enum GMPStatus {
+     SRC_GATEWAY_CALLED = "source_gateway_called",
+     DEST_GATEWAY_APPROVED = "destination_gateway_approved",
+@@ -126,7 +126,7 @@
+      * Subscribe to a transaction status using a websocket strategy (Experimental)
+      */
+     private subscribeToTxWSS_EXPERIMENTAL;
+-    queryExecuteParams(txHash: string, txLogIndex?: number): Promise<Nullable<ExecuteParamsResponse>>;
++    queryExecuteParams(txHash: string, txLogIndex?: number): Promise<ExecuteParamsResponse | undefined>;
+     protected getChainInfo(chainId: string): Promise<ChainInfo>;
+     confirmGatewayTx(txHash: string, chainName: string): Promise<import("../types").AxelarTxResponse>;
+     createPendingTransfers(chainName: string): Promise<import("../types").AxelarTxResponse>;

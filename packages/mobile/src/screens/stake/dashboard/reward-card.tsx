@@ -1,5 +1,5 @@
 import React, { FunctionComponent, useMemo, useState } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { useStyle } from "styles/index";
 import { useStore } from "stores/index";
@@ -198,12 +198,10 @@ export const MyRewardCard: FunctionComponent<{
     <BlurBackground
       borderRadius={12}
       backgroundBlur={false}
-      containerStyle={
-        [
-          style.flatten(["padding-18", "background-color-gray-5"]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["padding-18", "background-color-gray-5"]),
+        containerStyle,
+      ])}
     >
       <View
         style={
@@ -244,12 +242,10 @@ export const MyRewardCard: FunctionComponent<{
             <View style={style.flatten(["flex-row", "flex-wrap"]) as ViewStyle}>
               {pendingStakableRewardUSD ? (
                 <Text
-                  style={
-                    [
-                      style.flatten(["body3", "color-dark"]),
-                      { lineHeight: 14 },
-                    ] as ViewStyle
-                  }
+                  style={StyleSheet.flatten<TextStyle>([
+                    style.flatten(["body3", "color-dark"]),
+                    { lineHeight: 14 },
+                  ])}
                 >
                   {formatFiatBalance(pendingStakableRewardUSD, 8)}
                 </Text>
@@ -268,16 +264,14 @@ export const MyRewardCard: FunctionComponent<{
                     textColor={style.get("color-dark").color}
                   />
                   <Text
-                    style={
-                      [
-                        style.flatten([
-                          "body3",
-                          "padding-left-4",
-                          "color-gray-300",
-                        ]),
-                        { lineHeight: 14 },
-                      ] as ViewStyle
-                    }
+                    style={StyleSheet.flatten<TextStyle>([
+                      style.flatten([
+                        "body3",
+                        "padding-left-4",
+                        "color-gray-300",
+                      ]),
+                      { lineHeight: 14 },
+                    ])}
                   >
                     {totalDenom}
                   </Text>
@@ -355,12 +349,10 @@ export const MyRewardCard: FunctionComponent<{
           }
         >
           <Text
-            style={
-              [
-                style.flatten(["color-dark", "text-caption2"]),
-                { lineHeight: 15 },
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten(["color-dark", "text-caption2"]),
+              { lineHeight: 15 },
+            ])}
           >
             {!showRewars ? "View Rewards" : "Hide Rewards"}
           </Text>

@@ -20,6 +20,7 @@ import { ChangeWalletCardModel } from "components/new/wallet-card/change-wallet"
 import { useLoadingScreen } from "providers/loading-screen";
 import { CoinPretty, Int } from "@keplr-wallet/unit";
 import { formatBalance, removeComma } from "utils/format/format";
+import Toast from "react-native-toast-message";
 
 interface SendConfigs {
   amountConfig: AmountConfig;
@@ -219,13 +220,28 @@ export const SendPhase1: FunctionComponent<{
           keyRingStore={keyRingStore}
           close={() => setChangeWalletModal(false)}
           onChangeAccount={async (keyInfo) => {
-            if (keyInfo.id) {
+            // Keyring projection: ChangeWalletCardModel
+            // hands over the KeyInfo; the wallet is resolved by its vaultId
+            // (`keyInfo.id`) and switched via the
+            // `selectKeyRing(vaultId)` behind the existing loading gate.
+            if (keyRingStore.keyInfos.some((k) => k.id === keyInfo.id)) {
               loadingScreen.setIsLoading(true);
-              await keyRingStore.selectKeyRing(keyInfo.id);
-              loadingScreen.setIsLoading(false);
-              analyticsStore.logEvent("select_wallet_click", {
-                pageName: "Send",
-              });
+              try {
+                await keyRingStore.selectKeyRing(keyInfo.id);
+                analyticsStore.logEvent("select_wallet_click", {
+                  pageName: "Send",
+                });
+              } catch (error) {
+                Toast.show({
+                  type: "error",
+                  text1:
+                    error instanceof Error
+                      ? error.message
+                      : "Unable to switch wallet",
+                });
+              } finally {
+                loadingScreen.setIsLoading(false);
+              }
             }
           }}
         />

@@ -12,14 +12,22 @@ import { useIntl } from "react-intl";
 import { UnsignedTransaction } from "@ethersproject/transactions";
 
 export const ADR36SignDocDetailsTab: FunctionComponent<{
+  requestedChain: ReturnType<typeof useStore>["chainStore"]["current"];
   signDocWrapper?: SignDocWrapper;
   isADR36WithString?: boolean;
   ethSignType?: EthSignType;
   ethData?: unknown;
   origin?: string;
 }> = observer(
-  ({ signDocWrapper, isADR36WithString, ethSignType, ethData, origin }) => {
-    const { chainStore, accountStore } = useStore();
+  ({
+    requestedChain,
+    signDocWrapper,
+    isADR36WithString,
+    ethSignType,
+    ethData,
+    origin,
+  }) => {
+    const { accountStore } = useStore();
     const intl = useIntl();
 
     const renderTitleText = () => {
@@ -70,8 +78,8 @@ export const ADR36SignDocDetailsTab: FunctionComponent<{
 
               const msgContent = renderEvmTxn(
                 txnParams,
-                chainStore.current.feeCurrencies[0],
-                chainStore.current.currencies,
+                requestedChain.feeCurrencies[0],
+                requestedChain.currencies,
                 intl
               );
 
@@ -82,7 +90,7 @@ export const ADR36SignDocDetailsTab: FunctionComponent<{
                   </MsgRender>
                   <hr />
                   {txnParams.data &&
-                  accountStore.getAccount(chainStore.current.chainId)
+                  accountStore.getAccount(requestedChain.chainId)
                     .isNanoLedger ? (
                     <div
                       className={
@@ -129,7 +137,7 @@ export const ADR36SignDocDetailsTab: FunctionComponent<{
       isADR36WithString,
       ethSignType,
       ethData,
-      chainStore,
+      requestedChain,
       accountStore,
       intl,
     ]);
@@ -172,7 +180,7 @@ export const ADR36SignDocDetailsTab: FunctionComponent<{
               </Label>
               <div id="chain-name">
                 <div style={{ color: "var(--font-dark)" }}>
-                  {chainStore.current.chainName}
+                  {requestedChain.chainName}
                 </div>
               </div>
             </React.Fragment>

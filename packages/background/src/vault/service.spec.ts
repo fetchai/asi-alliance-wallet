@@ -61,7 +61,7 @@ describe("Test vault service", () => {
   const testCheckPassword = async (service: VaultService) => {
     await service.checkUserPassword("password");
 
-    service.lock();
+    await service.lock();
     await expect(service.checkUserPassword("password")).rejects.toThrow();
 
     await service.unlock("password");
@@ -76,11 +76,11 @@ describe("Test vault service", () => {
   it("test lock/unlock", async () => {
     await initAndEnsureSignUp(service);
 
-    service.lock();
+    await service.lock();
 
     await testUnlock(service);
 
-    service.lock();
+    await service.lock();
 
     expect(service.isSignedUp).toBe(true);
     expect(service.isLocked).toBe(true);
@@ -94,7 +94,7 @@ describe("Test vault service", () => {
 
     await testUnlock(restored);
 
-    restored.lock();
+    await restored.lock();
 
     expect(restored.isSignedUp).toBe(true);
     expect(restored.isLocked).toBe(true);
@@ -103,45 +103,45 @@ describe("Test vault service", () => {
   it("test lock/unlock after restore 2", async () => {
     await initAndEnsureSignUp(service);
 
-    service.lock();
+    await service.lock();
 
     const restored = new VaultService(kvStore);
     await restored.init();
 
     await testUnlock(restored);
 
-    restored.lock();
+    await restored.lock();
 
     expect(restored.isSignedUp).toBe(true);
     expect(restored.isLocked).toBe(true);
   });
 
   it("addVault should throw error if service is not signed up or locked", async () => {
-    expect(() =>
+    await expect(
       service.addVault(
         "test",
         { insensitive: "insensitive" },
         { sensitive: "sensitive" }
       )
-    ).toThrow();
+    ).rejects.toThrow();
 
     await initAndEnsureSignUp(service);
 
-    service.lock();
+    await service.lock();
 
-    expect(() =>
+    await expect(
       service.addVault(
         "test",
         { insensitive: "insensitive" },
         { sensitive: "sensitive" }
       )
-    ).toThrow();
+    ).rejects.toThrow();
   });
 
   it("test add/removeVault", async () => {
     await initAndEnsureSignUp(service);
 
-    const id = service.addVault(
+    const id = await service.addVault(
       "test",
       { insensitive: "insensitive" },
       { sensitive: "sensitive" }
@@ -161,7 +161,7 @@ describe("Test vault service", () => {
 
     expect(service.getVaults("not-exist")).toHaveLength(0);
 
-    const id2 = service.addVault(
+    const id2 = await service.addVault(
       "test",
       { insensitive: "insensitive2" },
       { sensitive: "sensitive2" }
@@ -179,17 +179,17 @@ describe("Test vault service", () => {
     expect(vaults2[0].id).toBe(id);
     expect(vaults2[1].id).toBe(id2);
 
-    expect(() => service.removeVault("test", "not-exist")).toThrow();
-    expect(() => service.removeVault("not-exist", id)).toThrow();
+    await expect(service.removeVault("test", "not-exist")).rejects.toThrow();
+    await expect(service.removeVault("not-exist", id)).rejects.toThrow();
 
-    service.removeVault("test", id);
+    await service.removeVault("test", id);
     expect(service.getVault("test", id)).toBeUndefined();
 
     const vaults3 = service.getVaults("test");
     expect(vaults3.length).toBe(1);
     expect(vaults3[0].id).toBe(id2);
 
-    service.removeVault("test", id2);
+    await service.removeVault("test", id2);
     expect(service.getVault("test", id2)).toBeUndefined();
 
     const vaults4 = service.getVaults("test");
@@ -199,25 +199,25 @@ describe("Test vault service", () => {
   it("test add/removeVault after restore", async () => {
     await initAndEnsureSignUp(service);
 
-    const id = service.addVault(
+    const id = await service.addVault(
       "test",
       { insensitive: "insensitive" },
       { sensitive: "sensitive" }
     );
 
-    const id2 = service.addVault(
+    const id2 = await service.addVault(
       "test",
       { insensitive: "insensitive2" },
       { sensitive: "sensitive2" }
     );
 
-    const id3 = service.addVault(
+    const id3 = await service.addVault(
       "test",
       { insensitive: "insensitive3" },
       { sensitive: "sensitive3" }
     );
 
-    service.removeVault("test", id3);
+    await service.removeVault("test", id3);
 
     const restored = new VaultService(kvStore);
     await restored.init();
@@ -244,19 +244,19 @@ describe("Test vault service", () => {
   it("test setAndMergeInsensitiveToVault", async () => {
     await initAndEnsureSignUp(service);
 
-    const id = service.addVault(
+    const id = await service.addVault(
       "test",
       { insensitive: "insensitive" },
       { sensitive: "sensitive" }
     );
 
-    const id2 = service.addVault(
+    const id2 = await service.addVault(
       "test",
       { insensitive: "insensitive2" },
       { sensitive: "sensitive2" }
     );
 
-    service.setAndMergeInsensitiveToVault("test", id, {
+    await service.setAndMergeInsensitiveToVault("test", id, {
       insensitive: "insensitive2",
       newField: "newField",
     });
@@ -282,7 +282,7 @@ describe("Test vault service", () => {
       sensitive: "sensitive2",
     });
 
-    service.setAndMergeInsensitiveToVault("test", id2, {
+    await service.setAndMergeInsensitiveToVault("test", id2, {
       insensitive: "insensitive2-2",
       newField2: "newField2",
     });
@@ -302,19 +302,19 @@ describe("Test vault service", () => {
   it("test setAndMergeInsensitiveToVault after restore", async () => {
     await initAndEnsureSignUp(service);
 
-    const id = service.addVault(
+    const id = await service.addVault(
       "test",
       { insensitive: "insensitive" },
       { sensitive: "sensitive" }
     );
 
-    const id2 = service.addVault(
+    const id2 = await service.addVault(
       "test",
       { insensitive: "insensitive2" },
       { sensitive: "sensitive2" }
     );
 
-    service.setAndMergeInsensitiveToVault("test", id, {
+    await service.setAndMergeInsensitiveToVault("test", id, {
       insensitive: "insensitive2",
       newField: "newField",
     });
@@ -373,7 +373,7 @@ describe("Test vault service", () => {
       service.changeUserPassword("invalid", "new-password")
     ).rejects.toThrow();
 
-    const id = service.addVault(
+    const id = await service.addVault(
       "test",
       {
         insensitive: "insensitive",
@@ -399,7 +399,7 @@ describe("Test vault service", () => {
       sensitive: "sensitive",
     });
 
-    service.lock();
+    await service.lock();
 
     await testUnlock(service, "new-password");
   });
@@ -407,7 +407,7 @@ describe("Test vault service", () => {
   it("test change user password after restore", async () => {
     await initAndEnsureSignUp(service);
 
-    const id = service.addVault(
+    const id = await service.addVault(
       "test",
       {
         insensitive: "insensitive",
@@ -439,7 +439,7 @@ describe("Test vault service", () => {
   it("test re-sign up after clear all", async () => {
     await initAndEnsureSignUp(service);
 
-    const id = service.addVault(
+    const id = await service.addVault(
       "test",
       {
         insensitive: "insensitive",
@@ -458,7 +458,7 @@ describe("Test vault service", () => {
     await expect(service.checkUserPassword("password")).rejects.toThrow();
     await service.checkUserPassword("new-password");
 
-    const id2 = service.addVault(
+    const id2 = await service.addVault(
       "test2",
       {
         insensitive: "insensitive",
@@ -496,4 +496,60 @@ describe("Test vault service", () => {
       sensitive: "sensitive",
     });
   });
+});
+
+test("actual verified session restore emits a fresh removable lifecycle event without secret payload", async () => {
+  const globals = globalThis as any;
+  const priorSelf = globals.self,
+    priorScope = globals.ServiceWorkerGlobalScope,
+    priorBrowser = globals.browser;
+  class PublicWorker {}
+  globals.ServiceWorkerGlobalScope = PublicWorker;
+  globals.self = new PublicWorker();
+  const session: Record<string, unknown> = {};
+  globals.browser = {
+    storage: {
+      session: {
+        get: async (key: string) => ({ [key]: session[key] }),
+        set: async (value: Record<string, unknown>) => {
+          Object.assign(session, value);
+        },
+        remove: async (keys: string[]) => {
+          for (const key of keys) delete session[key];
+        },
+      },
+    },
+  };
+  try {
+    const store = new MemoryKVStore("public-vault-restore");
+    const first = new VaultService(store);
+    await first.init();
+    await first.signUp("public-vault-password");
+    const restored = new VaultService(store);
+    await restored.init();
+    const events: unknown[] = [];
+    const remove = restored.addSessionTransitionHandler((event) =>
+      events.push(event)
+    );
+    const epoch = restored.vaultSessionEpoch;
+    await restored.unlockWithSessionPasswordIfPossible();
+    expect(restored.isLocked).toBe(false);
+    expect(events).toEqual([
+      { reason: "restore", locked: false, epoch: epoch + 1 },
+    ]);
+    remove();
+    await restored.lock();
+    expect(events).toHaveLength(1);
+    const afterLock = new VaultService(store);
+    await afterLock.init();
+    await afterLock.unlockWithSessionPasswordIfPossible();
+    expect(afterLock.isLocked).toBe(true);
+  } finally {
+    if (priorSelf === undefined) delete globals.self;
+    else globals.self = priorSelf;
+    if (priorScope === undefined) delete globals.ServiceWorkerGlobalScope;
+    else globals.ServiceWorkerGlobalScope = priorScope;
+    if (priorBrowser === undefined) delete globals.browser;
+    else globals.browser = priorBrowser;
+  }
 });

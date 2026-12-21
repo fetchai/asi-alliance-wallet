@@ -17,16 +17,18 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view
 import Toast from "react-native-toast-message";
 import { toastConfig } from "utils/toast-config";
 
-export const CardModal: FunctionComponent<{
-  isOpen: boolean;
-  title?: string;
-  close?: () => void;
-  showCloseButton?: boolean;
-  childrenContainerStyle?: ViewStyle;
-  cardStyle?: ViewStyle;
-  titleStyle?: ViewStyle;
-  disableGesture?: boolean;
-}> = ({
+export const CardModal: FunctionComponent<
+  React.PropsWithChildren<{
+    isOpen: boolean;
+    title?: string;
+    close?: () => void;
+    showCloseButton?: boolean;
+    childrenContainerStyle?: ViewStyle;
+    cardStyle?: ViewStyle;
+    titleStyle?: ViewStyle;
+    disableGesture?: boolean;
+  }>
+> = ({
   isOpen,
   title,
   close,

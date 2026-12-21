@@ -1,6 +1,7 @@
 import React from "react";
 import { Button } from "reactstrap";
 import style from "./style.module.scss";
+import errorIcon from "../../public/assets/svg/error.svg";
 
 interface Props {
   type?: "error";
@@ -15,8 +16,9 @@ export function Message({ type, onClose, children }: Props) {
         {type && (
           <img
             className={style["messageIcon"]}
-            src={require(`../../public/assets/svg/${type}.svg`)}
+            src={errorIcon}
             height="64"
+            alt=""
           />
         )}
         <div className={style["messageContent"]}>{children}</div>

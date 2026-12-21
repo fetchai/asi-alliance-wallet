@@ -1,8 +1,9 @@
 import { HeaderLayout } from "@layouts-v2/header-layout";
 import { Input } from "@components-v2/form/input";
-import React, { FunctionComponent, useState } from "react";
+import React, { FunctionComponent, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Form } from "reactstrap";
+import { flowResult } from "mobx";
 import { ButtonV2 } from "@components-v2/buttons/button";
 import style from "./style.module.scss";
 import { useStore } from "../../../stores";
@@ -17,6 +18,7 @@ export const AddEvmChain: FunctionComponent = () => {
   const navigate = useNavigate();
   const notification = useNotification();
   const { chainStore, analyticsStore } = useStore();
+  const submissionPending = useRef(false);
   const [hasErrors, setHasErrors] = useState(false);
   const [info, setInfo] = useState("");
   const loadingIndicator = useLoadingIndicator();
@@ -310,18 +312,35 @@ export const AddEvmChain: FunctionComponent = () => {
 
   const handleSubmit = async (e: any) => {
     e.preventDefault();
+    if (submissionPending.current) return;
+    const expectedSelection = chainStore.selectionSnapshot;
     const chainInfoToAdd = buildChainInfoToAdd();
+    submissionPending.current = true;
     try {
       loadingIndicator.setIsLoading("chain-suggest-switch", true);
-      await chainStore.addCustomChainInfo(chainInfoToAdd);
+      const outcome = await flowResult(
+        chainStore.addCustomChainInfo(chainInfoToAdd)
+      );
       dispatchGlobalEventExceptSelf("keplr_suggested_chain_added");
-      await chainStore.selectChain(chainInfoToAdd.chainId);
-      await chainStore.saveLastViewChainId();
+      let selected = false;
+      if (outcome === "applied") {
+        try {
+          const committedChainId = chainStore.getChain(
+            chainInfoToAdd.chainId
+          ).chainId;
+          await chainStore.selectChain(committedChainId, expectedSelection);
+          selected = true;
+        } catch {
+          // The registry commit is independent of the optional selection.
+        }
+      }
       notification.push({
-        type: "success",
+        type: selected ? "success" : "warning",
         placement: "top-center",
         duration: 5,
-        content: `Succesfully added chain ${chainInfoToAdd.chainName}`,
+        content: selected
+          ? `Successfully added chain ${chainInfoToAdd.chainName}`
+          : `Added ${chainInfoToAdd.chainName}, but the network switch could not be confirmed.`,
         canDelete: true,
         transition: { duration: 0.25 },
       });
@@ -338,8 +357,10 @@ export const AddEvmChain: FunctionComponent = () => {
         canDelete: true,
         transition: { duration: 0.25 },
       });
-      loadingIndicator.setIsLoading("chain-suggest-switch", false);
       console.log("error", error);
+    } finally {
+      submissionPending.current = false;
+      loadingIndicator.setIsLoading("chain-suggest-switch", false);
     }
   };
 

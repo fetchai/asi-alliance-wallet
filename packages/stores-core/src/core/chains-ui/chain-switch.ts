@@ -22,17 +22,28 @@ export class ChainSwitchStore {
   }
 
   @flow
-  *approve(chainId: string) {
+  *approve(
+    id: string,
+    chainId: string,
+    afterFn: (proceedNext: boolean) => void | Promise<void>
+  ) {
     this._isLoading = true;
-
     try {
-      const data = this.waitingSuggestedChainId;
-      if (data) {
-        yield this.interactionStore.approve(data.type, data.id, chainId);
-      }
+      yield this.interactionStore.approveWithProceedNextV2(
+        id,
+        chainId,
+        afterFn,
+        {
+          requireCompletion: true,
+        }
+      );
     } finally {
       this._isLoading = false;
     }
+  }
+
+  proceedAfterApprovalFailure(): boolean {
+    return this.interactionStore.proceedToNextInteraction();
   }
 
   @flow

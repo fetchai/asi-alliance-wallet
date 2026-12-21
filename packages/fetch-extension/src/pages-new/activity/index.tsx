@@ -1,3 +1,4 @@
+import { CardanoActivityPage } from "./cardano/transactions";
 import { TabsPanel } from "@components-v2/tabs/tabsPanel-2";
 import { HeaderLayout } from "@layouts-v2/header-layout";
 import { observer } from "mobx-react-lite";
@@ -11,6 +12,15 @@ import { NativeTab } from "./native";
 import style from "./style.module.scss";
 
 export const ActivityPage: FunctionComponent = observer(() => {
+  const { chainStore } = useStore();
+  return chainStore.current.features?.includes("cardano") ? (
+    <CardanoActivityPage />
+  ) : (
+    <CosmosActivityPage />
+  );
+});
+
+const CosmosActivityPage: FunctionComponent = observer(() => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const intl = useIntl();

@@ -26,6 +26,7 @@ target 'mobile' do
   config = use_native_modules!
 
   use_react_native!(
+    :hermes_enabled => podfile_properties['expo.jsEngine'] == nil || podfile_properties['expo.jsEngine'] == 'hermes',
     :path => config[:reactNativePath],
   )
 

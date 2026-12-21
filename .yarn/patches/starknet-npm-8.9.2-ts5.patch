@@ -1,0 +1,42 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1895,30 +1895,24 @@
+     _: () => void;
+ };
+ type TransactionReceiptCallbacks = TransactionReceiptCallbacksDefined | TransactionReceiptCallbacksDefault;
+-type SuccessfulTransactionReceiptResponseHelper = SuccessfulTransactionReceiptResponse & {
+-    readonly statusReceipt: 'SUCCEEDED';
+-    readonly value: SuccessfulTransactionReceiptResponse;
++interface TransactionReceiptHelperMethods {
+     match(callbacks: TransactionReceiptCallbacks): void;
+     isSuccess(): this is SuccessfulTransactionReceiptResponseHelper;
+     isReverted(): this is RevertedTransactionReceiptResponseHelper;
+     isError(): this is ErrorReceiptResponseHelper;
+-};
++}
++type SuccessfulTransactionReceiptResponseHelper = SuccessfulTransactionReceiptResponse & {
++    readonly statusReceipt: 'SUCCEEDED';
++    readonly value: SuccessfulTransactionReceiptResponse;
++} & TransactionReceiptHelperMethods;
+ type RevertedTransactionReceiptResponseHelper = RevertedTransactionReceiptResponse & {
+     readonly statusReceipt: 'REVERTED';
+     readonly value: RevertedTransactionReceiptResponse;
+-    match(callbacks: TransactionReceiptCallbacks): void;
+-    isSuccess(): this is SuccessfulTransactionReceiptResponseHelper;
+-    isReverted(): this is RevertedTransactionReceiptResponseHelper;
+-    isError(): this is ErrorReceiptResponseHelper;
+-};
++} & TransactionReceiptHelperMethods;
+ type ErrorReceiptResponseHelper = {
+     readonly statusReceipt: 'ERROR';
+     readonly value: Error;
+-    match(callbacks: TransactionReceiptCallbacks): void;
+-    isSuccess(): this is SuccessfulTransactionReceiptResponseHelper;
+-    isReverted(): this is RevertedTransactionReceiptResponseHelper;
+-    isError(): this is ErrorReceiptResponseHelper;
+-};
++} & TransactionReceiptHelperMethods;
+ type GetTransactionReceiptResponse = SuccessfulTransactionReceiptResponseHelper | RevertedTransactionReceiptResponseHelper | ErrorReceiptResponseHelper;
+ 
+ declare abstract class ResponseParser {

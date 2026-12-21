@@ -1,0 +1,12 @@
+diff --git a/index.d.ts b/index.d.ts
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -6,7 +6,7 @@
+ // TypeScript Version: 2.8
+ 
+ import { ReactElement } from "react";
+-import { DomElement } from "htmlparser2";
++import { DomElement } from "domhandler";
+ 
+ export interface Transform {
+     (node: DomElement, index: number, transform?: Transform): ReactElement | void | null;

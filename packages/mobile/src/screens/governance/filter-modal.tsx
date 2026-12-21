@@ -1,7 +1,7 @@
 import React, { FunctionComponent, useState } from "react";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { CardModal } from "modals/card";
-import { ViewStyle, View, Text } from "react-native";
+import { StyleSheet, ViewStyle, View, Text } from "react-native";
 import { RectButton } from "react-native-gesture-handler";
 import { useStyle } from "styles/index";
 import { Button } from "components/button";
@@ -95,12 +95,10 @@ const ProposalStatusButton: FunctionComponent<{
     <BlurBackground
       borderRadius={12}
       backgroundBlur={false}
-      containerStyle={
-        [
-          style.flatten(["margin-bottom-6", "background-color-gray-5"]),
-          id === selectedIndex ? { backgroundColor: "#e0fedd" } : null,
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["margin-bottom-6", "background-color-gray-5"]),
+        id === selectedIndex ? { backgroundColor: "#e0fedd" } : null,
+      ])}
     >
       <RectButton
         style={

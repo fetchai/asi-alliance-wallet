@@ -1,6 +1,6 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
 import { CardModal } from "modals/card";
-import { Platform, ViewStyle } from "react-native";
+import { StyleSheet, Platform, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { SearchIcon } from "components/new/icon/search-icon";
 import { IAmountConfig } from "@keplr-wallet/hooks";
@@ -75,19 +75,17 @@ export const AssetCardModel: FunctionComponent<{
         setSearch("");
         close();
       }}
-      cardStyle={
-        [
-          style.flatten([
-            "min-height-full",
-            "border-radius-0",
-            "max-height-full",
-          ]) as ViewStyle,
-          {
-            paddingTop: Platform.OS === "ios" ? safeAreaInsets.top : 48,
-            // height: filterCurrencies.length === 0 ? "100%" : undefined,
-          },
-        ] as ViewStyle
-      }
+      cardStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten([
+          "min-height-full",
+          "border-radius-0",
+          "max-height-full",
+        ]) as ViewStyle,
+        {
+          paddingTop: Platform.OS === "ios" ? safeAreaInsets.top : 48,
+          // height: filterCurrencies.length === 0 ? "100%" : undefined,
+        },
+      ])}
       childrenContainerStyle={{
         height: filterCurrencies.length === 0 ? "100%" : undefined,
       }}

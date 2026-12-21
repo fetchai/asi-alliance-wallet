@@ -1,0 +1,24 @@
+diff --git a/dist/cjs/services/TransactionsTracker.js b/dist/cjs/services/TransactionsTracker.js
+--- a/dist/cjs/services/TransactionsTracker.js
++++ b/dist/cjs/services/TransactionsTracker.js
+@@ -282,6 +282,8 @@
+         },
+         rollback$,
+         shutdown: () => {
++            signed$.complete();
++            transactionsSource$.complete();
+             inFlight$.complete();
+             onChainSubscription.unsubscribe();
+             onChain$.complete();
+diff --git a/dist/esm/services/TransactionsTracker.js b/dist/esm/services/TransactionsTracker.js
+--- a/dist/esm/services/TransactionsTracker.js
++++ b/dist/esm/services/TransactionsTracker.js
+@@ -273,6 +273,8 @@
+         },
+         rollback$,
+         shutdown: () => {
++            signed$.complete();
++            transactionsSource$.complete();
+             inFlight$.complete();
+             onChainSubscription.unsubscribe();
+             onChain$.complete();

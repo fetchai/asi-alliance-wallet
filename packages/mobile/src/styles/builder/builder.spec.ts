@@ -26,11 +26,11 @@ describe("Test style builder", () => {
     },
     paddingSizes: {
       "10": 1,
-      small: "2",
+      small: 2,
     },
     marginSizes: {
       "1": 3,
-      medium: "4",
+      medium: 4,
     },
     borderWidths: {
       "1": 1,
@@ -91,12 +91,12 @@ describe("Test style builder", () => {
           full: "100%",
         },
         paddingSizes: {
-          "10": "1",
-          small: "2",
+          "10": 1,
+          small: 2,
         },
         marginSizes: {
-          "1": "3",
-          medium: "4",
+          "1": 3,
+          medium: 4,
         },
         borderWidths: {
           "1": 1,
@@ -133,12 +133,12 @@ describe("Test style builder", () => {
           full: "100%",
         },
         paddingSizes: {
-          "10": "1",
-          small: "2",
+          "10": 1,
+          small: 2,
         },
         marginSizes: {
-          "1": "3",
-          medium: "4",
+          "1": 3,
+          medium: 4,
         },
         borderWidths: {
           "1": 1,
@@ -534,50 +534,50 @@ describe("Test style builder", () => {
       paddingRight: 1,
     });
     expect(builder.get("padding-small")).toStrictEqual({
-      paddingTop: "2",
-      paddingBottom: "2",
-      paddingLeft: "2",
-      paddingRight: "2",
+      paddingTop: 2,
+      paddingBottom: 2,
+      paddingLeft: 2,
+      paddingRight: 2,
     });
     expect(builder.get("padding-left-10")).toStrictEqual({
       paddingLeft: 1,
     });
     expect(builder.get("padding-left-small")).toStrictEqual({
-      paddingLeft: "2",
+      paddingLeft: 2,
     });
     expect(builder.get("padding-right-10")).toStrictEqual({
       paddingRight: 1,
     });
     expect(builder.get("padding-right-small")).toStrictEqual({
-      paddingRight: "2",
+      paddingRight: 2,
     });
     expect(builder.get("padding-top-10")).toStrictEqual({
       paddingTop: 1,
     });
     expect(builder.get("padding-top-small")).toStrictEqual({
-      paddingTop: "2",
+      paddingTop: 2,
     });
     expect(builder.get("padding-bottom-10")).toStrictEqual({
       paddingBottom: 1,
     });
     expect(builder.get("padding-bottom-small")).toStrictEqual({
-      paddingBottom: "2",
+      paddingBottom: 2,
     });
     expect(builder.get("padding-x-10")).toStrictEqual({
       paddingLeft: 1,
       paddingRight: 1,
     });
     expect(builder.get("padding-x-small")).toStrictEqual({
-      paddingLeft: "2",
-      paddingRight: "2",
+      paddingLeft: 2,
+      paddingRight: 2,
     });
     expect(builder.get("padding-y-10")).toStrictEqual({
       paddingTop: 1,
       paddingBottom: 1,
     });
     expect(builder.get("padding-y-small")).toStrictEqual({
-      paddingTop: "2",
-      paddingBottom: "2",
+      paddingTop: 2,
+      paddingBottom: 2,
     });
   });
 
@@ -589,50 +589,50 @@ describe("Test style builder", () => {
       marginRight: 3,
     });
     expect(builder.get("margin-medium")).toStrictEqual({
-      marginTop: "4",
-      marginBottom: "4",
-      marginLeft: "4",
-      marginRight: "4",
+      marginTop: 4,
+      marginBottom: 4,
+      marginLeft: 4,
+      marginRight: 4,
     });
     expect(builder.get("margin-left-1")).toStrictEqual({
       marginLeft: 3,
     });
     expect(builder.get("margin-left-medium")).toStrictEqual({
-      marginLeft: "4",
+      marginLeft: 4,
     });
     expect(builder.get("margin-right-1")).toStrictEqual({
       marginRight: 3,
     });
     expect(builder.get("margin-right-medium")).toStrictEqual({
-      marginRight: "4",
+      marginRight: 4,
     });
     expect(builder.get("margin-top-1")).toStrictEqual({
       marginTop: 3,
     });
     expect(builder.get("margin-top-medium")).toStrictEqual({
-      marginTop: "4",
+      marginTop: 4,
     });
     expect(builder.get("margin-bottom-1")).toStrictEqual({
       marginBottom: 3,
     });
     expect(builder.get("margin-bottom-medium")).toStrictEqual({
-      marginBottom: "4",
+      marginBottom: 4,
     });
     expect(builder.get("margin-x-1")).toStrictEqual({
       marginLeft: 3,
       marginRight: 3,
     });
     expect(builder.get("margin-x-medium")).toStrictEqual({
-      marginLeft: "4",
-      marginRight: "4",
+      marginLeft: 4,
+      marginRight: 4,
     });
     expect(builder.get("margin-y-1")).toStrictEqual({
       marginTop: 3,
       marginBottom: 3,
     });
     expect(builder.get("margin-y-medium")).toStrictEqual({
-      marginTop: "4",
-      marginBottom: "4",
+      marginTop: 4,
+      marginBottom: 4,
     });
   });
 
@@ -683,10 +683,22 @@ describe("Test style builder", () => {
       "font-black",
     ];
 
+    const expectedWeights = [
+      ["Lexend-Thin", "100"],
+      ["Lexend-Light", "300"],
+      ["Lexend-Light", "300"],
+      ["Lexend-Regular", "400"],
+      ["Lexend-Medium", "500"],
+      ["Lexend-Medium", "500"],
+      ["Lexend-Regular", "700"],
+      ["Lexend-Regular", "700"],
+      ["Lexend-Black", "900"],
+    ];
     for (let i = 0; i < weights.length; i++) {
       const weight = weights[i];
       expect(builder.get(weight as any)).toStrictEqual({
-        fontWeight: ((i + 1) * 100).toString(),
+        fontFamily: expectedWeights[i][0],
+        fontWeight: expectedWeights[i][1],
       });
     }
 
@@ -747,11 +759,11 @@ describe("Test style builder", () => {
         },
         paddingSizes: {
           "10": 1,
-          small: "2",
+          small: 2,
         },
         marginSizes: {
           "1": 3,
-          medium: "4",
+          medium: 4,
         },
         borderWidths: {
           "1": 1,

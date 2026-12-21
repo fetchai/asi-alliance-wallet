@@ -1,5 +1,11 @@
 import React, { FunctionComponent, useState } from "react";
-import { Dimensions, FlatList, View, ViewStyle } from "react-native";
+import {
+  StyleSheet,
+  Dimensions,
+  FlatList,
+  View,
+  ViewStyle,
+} from "react-native";
 import { useStyle } from "styles/index";
 import { BlurButton } from "../button/blur-button";
 import { CardDivider } from "components/card";
@@ -35,19 +41,17 @@ export const TabPanel: FunctionComponent<{
             ]
           ) as ViewStyle
         }
-        containerStyle={
-          [
-            style.flatten(["justify-center"]),
-            {
-              width:
-                (Dimensions.get("window").width - (40 + tabs.length)) /
-                tabs.length,
-            },
-            variant === "light" && selected
-              ? style.flatten(["background-color-gray-55"])
-              : null,
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["justify-center"]),
+          {
+            width:
+              (Dimensions.get("window").width - (40 + tabs.length)) /
+              tabs.length,
+          },
+          variant === "light" && selected
+            ? style.flatten(["background-color-gray-55"])
+            : null,
+        ])}
         onPress={() => {
           setActiveTab(item);
           setPrevSelectedId(item.index - 1);

@@ -27,6 +27,7 @@ export class InteractionService {
     string,
     {
       resolver: () => void;
+      rejectCompletion?: (error: unknown) => void;
     }[]
   > = new Map();
 
@@ -116,23 +117,18 @@ export class InteractionService {
     uri: string,
     type: string,
     data: unknown,
-    options?: Omit<FnRequestInteractionOptions, "unstableOnClose">
-  ): Promise<unknown> {
-    if (!type) {
-      throw new KeplrError("interaction", 101, "Type should not be empty");
+    options?: Omit<FnRequestInteractionOptions, "unstableOnClose"> & {
+      signal?: AbortSignal;
     }
-
-    // TODO: Add timeout?
-    const interactionWaitingData = this.addDataToMap(
-      type,
-      env.isInternalMsg,
-      env.sender.tab?.id,
-      await this.getWindowIdFromEnvOrCurrentWindowId(env),
+  ): Promise<unknown> {
+    return this.waitForApproval(
+      env,
       uri,
-      data
+      type,
+      data,
+      (response) => response,
+      options
     );
-
-    return await this.wait(env, interactionWaitingData, options);
   }
 
   async waitApproveV2<Return, Response>(
@@ -141,37 +137,87 @@ export class InteractionService {
     type: string,
     data: unknown,
     returnFn: (response: Response) => Promise<Return> | Return,
-    options?: Omit<FnRequestInteractionOptions, "unstableOnClose">
-  ): Promise<Return> {
-    if (!type) {
-      throw new KeplrError("interaction", 101, "Type should not be empty");
+    options?: Omit<FnRequestInteractionOptions, "unstableOnClose"> & {
+      signal?: AbortSignal;
     }
+  ): Promise<Return> {
+    return this.waitForApproval(env, uri, type, data, returnFn, options);
+  }
 
-    // TODO: Add timeout?
-    const interactionWaitingData = this.addDataToMap(
-      type,
-      env.isInternalMsg,
-      env.sender.tab?.id,
-      await this.getWindowIdFromEnvOrCurrentWindowId(env),
-      uri,
-      data
-    );
-
+  private async waitForApproval<Return, Response>(
+    env: Env,
+    uri: string,
+    type: string,
+    data: unknown,
+    returnFn: (response: Response) => Promise<Return> | Return,
+    options?: Omit<FnRequestInteractionOptions, "unstableOnClose"> & {
+      signal?: AbortSignal;
+    }
+  ): Promise<Return> {
+    if (!type)
+      throw new KeplrError("interaction", 101, "Type should not be empty");
+    const { signal, ...environmentOptions } = options ?? {};
+    let id: string | undefined;
+    let callbackStarted = false;
+    let canceled = signal?.aborted ?? false;
+    const cancellationError = new Error("Interaction canceled");
+    let rejectCancellation!: (error: Error) => void;
+    const cancellation = new Promise<never>((_resolve, reject) => {
+      rejectCancellation = reject;
+    });
+    const onAbort = () => {
+      // A started callback owns its domain lease/commit; cancellation cannot undo it.
+      if (callbackStarted) return;
+      canceled = true;
+      if (id) this.reject(id);
+      rejectCancellation(cancellationError);
+    };
+    if (canceled) throw cancellationError;
+    signal?.addEventListener("abort", onAbort, { once: true });
+    let completionError: { reason: unknown } | undefined;
     try {
-      const response: any = await this.wait(
-        env,
-        interactionWaitingData,
-        options
+      // Promise.race observes late lookup failures as well as success. No late
+      // continuation inserts data after cancellation won the lookup race.
+      const windowId = await Promise.race([
+        this.getWindowIdFromEnvOrCurrentWindowId(env),
+        cancellation,
+      ]);
+      if (canceled) throw cancellationError;
+      const waiting = this.addDataToMap(
+        type,
+        env.isInternalMsg,
+        env.sender.tab?.id,
+        windowId,
+        uri,
+        data
       );
-      return await returnFn(response);
+      id = waiting.id;
+      const response = await Promise.race([
+        this.wait(env, waiting, environmentOptions),
+        cancellation,
+      ]);
+      if (canceled) throw cancellationError;
+      callbackStarted = true;
+      signal?.removeEventListener("abort", onAbort);
+      return await returnFn(response as Response);
+    } catch (error) {
+      completionError = { reason: error };
+      throw error;
     } finally {
-      const resolvers = this.resolverV2Map.get(interactionWaitingData.id);
-      if (resolvers) {
-        for (const resolver of resolvers) {
-          resolver.resolver();
+      signal?.removeEventListener("abort", onAbort);
+      if (id) {
+        // Also handles synchronous dispatch failures and exact-ID close reentry.
+        this.reject(id);
+        const resolvers = this.resolverV2Map.get(id);
+        for (const resolver of resolvers ?? []) {
+          if (completionError && resolver.rejectCompletion) {
+            resolver.rejectCompletion(completionError.reason);
+          } else {
+            resolver.resolver();
+          }
         }
+        this.resolverV2Map.delete(id);
       }
-      this.resolverV2Map.delete(interactionWaitingData.id);
     }
   }
 
@@ -197,12 +243,14 @@ export class InteractionService {
       });
 
       if (env.isInternalMsg) {
-        env.requestInteraction(data.uri, msg, {
-          ...options,
-          unstableOnClose: () => {
-            this.reject(id);
-          },
-        });
+        void Promise.resolve(
+          env.requestInteraction(data.uri, msg, {
+            ...options,
+            unstableOnClose: () => {
+              this.reject(id);
+            },
+          })
+        ).catch(() => this.reject(id));
       } else {
         // XXX: internal msg의 경우엔 extension popup(side panel)에서 요청된 것이기 때문에
         //      그대로 페이지의 uri 자체를 백그라운드에서 바꾼다
@@ -218,16 +266,20 @@ export class InteractionService {
           // side panel을 열 순 없지만 interaction이 UI에는 추가되어야하기 때문에
           // msg만 보내준다
           if (this.extensionMessageRequesterToUI) {
-            this.extensionMessageRequesterToUI.sendMessage(APP_PORT, msg);
+            void this.extensionMessageRequesterToUI
+              .sendMessage(APP_PORT, msg)
+              .catch(() => this.reject(id));
           }
         } else {
-          env.requestInteraction("", msg, {
-            ...options,
-            unstableOnClose: () => {
-              this.reject(id);
-            },
-            ignoreURIReplacement: true,
-          });
+          void Promise.resolve(
+            env.requestInteraction("", msg, {
+              ...options,
+              unstableOnClose: () => {
+                this.reject(id);
+              },
+              ignoreURIReplacement: true,
+            })
+          ).catch(() => this.reject(id));
         }
       }
     });
@@ -243,11 +295,25 @@ export class InteractionService {
     this.removeDataFromMap(id);
   }
 
-  approveV2(id: string, result: unknown): Promise<void> {
-    return new Promise((resolve) => {
+  approveV2(
+    id: string,
+    result: unknown,
+    requireCompletion = false
+  ): Promise<void> {
+    if (requireCompletion && !this.resolverMap.has(id)) {
+      return Promise.reject(new Error("Approval request is no longer pending"));
+    }
+    if (
+      !this.resolverMap.has(id) &&
+      !this.waitingMap.has(id) &&
+      !this.resolverV2Map.has(id)
+    )
+      return Promise.resolve();
+    return new Promise((resolve, reject) => {
       const resolvers = this.resolverV2Map.get(id) || [];
       resolvers.push({
         resolver: resolve,
+        rejectCompletion: requireCompletion ? reject : undefined,
       });
       this.resolverV2Map.set(id, resolvers);
 
@@ -272,6 +338,12 @@ export class InteractionService {
   }
 
   rejectV2(id: string): Promise<void> {
+    if (
+      !this.resolverMap.has(id) &&
+      !this.waitingMap.has(id) &&
+      !this.resolverV2Map.has(id)
+    )
+      return Promise.resolve();
     return new Promise((resolve) => {
       const resolvers = this.resolverV2Map.get(id) || [];
       resolvers.push({

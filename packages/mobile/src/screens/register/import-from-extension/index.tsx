@@ -79,9 +79,11 @@ export const ImportFromExtensionScreen: FunctionComponent = () => {
         sharedData,
         chainStore.chainInfosInUI.map((chainInfo) => chainInfo.chainId)
       );
+      const firstWallet = imported.KeyRingDatas[0];
+      if (!firstWallet) throw new Error("The export does not contain a wallet");
       analyticsStore.setUserProperties({
         registerType: "qr",
-        accountType: imported.KeyRingDatas[0].type,
+        accountType: firstWallet.type,
       });
 
       analyticsStore.logEvent("register_done_click", {

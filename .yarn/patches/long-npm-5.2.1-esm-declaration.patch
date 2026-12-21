@@ -1,0 +1,30 @@
+diff --git a/index.d.ts b/index.d.ts
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -443,4 +443,4 @@
+   xor(other: Long | number | string): Long;
+ }
+ 
+-export = Long; // compatible with `import Long from "long"`
++export default Long;
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -21,9 +21,14 @@
+   "types": "index.d.ts",
+   "exports": {
+     ".": {
+-      "types": "./index.d.ts",
+-      "import": "./index.js",
+-      "require": "./umd/index.js"
++      "import": {
++        "types": "./index.d.ts",
++        "default": "./index.js"
++      },
++      "require": {
++        "types": "./umd/index.d.ts",
++        "default": "./umd/index.js"
++      }
+     }
+   },
+   "scripts": {

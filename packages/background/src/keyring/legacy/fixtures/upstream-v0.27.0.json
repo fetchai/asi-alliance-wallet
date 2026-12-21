@@ -1,0 +1,101 @@
+{
+  "source_sha": "3dba7940891f621ab97ab1507a245b144c2d1c51",
+  "source_path": "packages/background/src/vault/service.ts",
+  "password": "public-legacy-migration-password",
+  "ids": [
+    "ab44bfb69dc3f231",
+    "370be9964f79276b",
+    "b78d91d0ada290ca",
+    "e901d00956e39ebe"
+  ],
+  "values": {
+    "vaultMap": {
+      "keyRing": [
+        {
+          "id": "ab44bfb69dc3f231",
+          "insensitive": {
+            "bip44Path": {
+              "account": 2,
+              "change": 0,
+              "addressIndex": 0
+            },
+            "keyRing-cosmos-coinType": 330,
+            "keyRingType": "mnemonic",
+            "keyRingName": "U mnemonic"
+          },
+          "sensitive": "__uint8array__c00e3c82f4cd619f8ebb124d4b636c96bcfa1a302dd3495411246db109267191579c16ef5a61b876e7d1160d4ec3c31fbbfbb432f23f06ca562a6abbb9ea2d86919d38a334bbca54310feb213c8e974299a2e25e5dcafe2d16837fbb074e0696443d77eba0da9488d47fd5a7ef0e4b2214978e97167850a207b04ec05be2119da000fb2fda19b22289a1cc82f75fc9b8710ec9b9cc973710ef3e5d2f464c298c437fb66fd2a031f5d54641a6c467e9f2767e97ef74fd14a91819bb14acdd2793af90c4a9d6f68abab78e5aaa5a9401269d505d435e935760c33026f120cb0a43c7194abd985bb3ee26ddaec3e821ad2035549df7a3dccafb819ddc97d514d7ce184a45352fca0534a9c6a3ef10c724ac88401a1f999d312f94980d329e5b8cb2992480c85084f2524557f77bb27cb0ecbfc63a17c8994594d8ffd94ecce822218d76c3968cbacb50e0108be793843d40c0aba02f77c1664294b32e100fa0a46d6b4b36b51a65b6a94ff358261ec4fd275345304bf8a20a11155d"
+        },
+        {
+          "id": "370be9964f79276b",
+          "insensitive": {
+            "Cosmos": {
+              "pubKey": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+            },
+            "bip44Path": {
+              "account": 2,
+              "change": 0,
+              "addressIndex": 0
+            },
+            "Ethereum": {
+              "pubKey": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+            },
+            "keyRingType": "ledger",
+            "keyRingName": "U ledger"
+          },
+          "sensitive": "__uint8array__c051"
+        },
+        {
+          "id": "b78d91d0ada290ca",
+          "insensitive": {
+            "publicKey": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "keyRingMeta": {
+              "web3Auth": {
+                "email": "public@example.invalid",
+                "type": "google"
+              }
+            },
+            "keyRingType": "private-key",
+            "keyRingName": "U private"
+          },
+          "sensitive": "__uint8array__c00e2191eecf6599b89512503d3c36d2aef0083029db4105457169b109267191579c16ef5a61b876e7d1160d4e95c71feeaae566f03e00ce57793bbceab828d7c29d38f53de89f56305cba7235dcc750d3"
+        },
+        {
+          "id": "e901d00956e39ebe",
+          "insensitive": {
+            "xfp": "12345678",
+            "device": "public",
+            "deviceId": "public",
+            "keys": {
+              "m/44'/118'/2'/0/0": {
+                "pubKey": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+                "chain": "cosmos",
+                "name": "public"
+              }
+            },
+            "bip44Path": {
+              "account": 2,
+              "change": 0,
+              "addressIndex": 0
+            },
+            "connectionType": "USB",
+            "keyRingType": "keystone",
+            "keyRingName": "U keystone"
+          },
+          "sensitive": "__uint8array__c051"
+        }
+      ]
+    },
+    "passwordCipher": "067fce0edb7324275753cc157dafec994cbccbb15f91bb4f78442ef7b6c9e00f",
+    "userPasswordMac": "3768cf0fa08da3486fadabb971d513878dbfd06c31e5f32e458d65b12b06bfe3",
+    "aesCounterCipher": "02192bfcf9bf45ceca75358bc1b929f9",
+    "userPasswordSalt": "2606d9b9d01235845e682b4a05773401",
+    "aesCounterSalt": "1acd826f35709c0f72bfb2d05203bb29"
+  },
+  "selectedVaultId": "e901d00956e39ebe",
+  "enabledChains": {
+    "ab44bfb69dc3f231": ["cosmos"],
+    "370be9964f79276b": ["cosmos", "evm"],
+    "b78d91d0ada290ca": ["cosmos"],
+    "e901d00956e39ebe": []
+  }
+}

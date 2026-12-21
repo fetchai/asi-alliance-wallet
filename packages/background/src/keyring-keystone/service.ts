@@ -32,7 +32,9 @@ export class KeyRingKeystoneService {
         deviceId: multiAccounts.deviceId,
         keys,
         bip44Path: multiAccounts.bip44Path,
-        connectionType: multiAccounts.connectionType,
+        ...(multiAccounts.connectionType === undefined
+          ? {}
+          : { connectionType: multiAccounts.connectionType }),
       },
       sensitive: {},
     });

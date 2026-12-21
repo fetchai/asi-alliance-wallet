@@ -82,7 +82,7 @@ const { initFn } = init(
       const legacy = await kvStore.get<{ disabledChains: string[] }>(
         "chain_info_in_ui_config"
       );
-      if (legacy?.disabledChains && legacy.disabledChains.length > 0) {
+      if (legacy && Array.isArray(legacy.disabledChains)) {
         return legacy.disabledChains;
       }
       // Like the legacy chain store, "hideInUI" chains are disabled when the user never changed them.

@@ -15,8 +15,8 @@ import {
 } from "@keplr-wallet/router-extension";
 import { ExtensionKVStore, isServiceWorker } from "@keplr-wallet/common";
 import { init } from "@keplr-wallet/background";
-import scrypt from "scrypt-js";
-import { Buffer } from "buffer/";
+import { queuedScrypt } from "./scrypt-provider";
+import { formatErrorForLog } from "../../../background/src/logging/safe-error";
 import { Bech32Address } from "@keplr-wallet/cosmos";
 
 import {
@@ -87,19 +87,7 @@ const { initFn, keyRingService, analyticsService, phishingListService } = init(
   blocklistPageURL,
   {
     commonCrypto: {
-      scrypt: async (
-        text: string,
-        params: { dklen: number; salt: string; n: number; r: number; p: number }
-      ) => {
-        return await scrypt.scrypt(
-          Buffer.from(text),
-          Buffer.from(params.salt, "hex"),
-          params.n,
-          params.r,
-          params.p,
-          params.dklen
-        );
-      },
+      scrypt: queuedScrypt,
     },
     getDisabledChainIdentifiers: async () => {
       const kvStore = new ExtensionKVStore("store_chain_config");
@@ -170,7 +158,7 @@ const { initFn, keyRingService, analyticsService, phishingListService } = init(
         });
       }
     } catch (e) {
-      console.log(e);
+      console.log(formatErrorForLog(e, "background-chain-migration"));
     }
   },
   async (vaultService) => {

@@ -1,5 +1,5 @@
 import React from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { RenderNumber } from "components/new/animations/animated-number/render-number";
 import { AddComma } from "components/new/animations/animated-number/add-comma";
 import { useStyle } from "styles/index";
@@ -68,12 +68,10 @@ export function AnimatedNumber({
 
   return (
     <View
-      style={
-        [
-          style.flatten(["flex-row", "justify-center", "overflow-hidden"]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      style={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["flex-row", "justify-center", "overflow-hidden"]),
+        containerStyle,
+      ])}
     >
       {numberArray.map((numberSymbol, i) => {
         const isNonNumeric = isNaN(+numberSymbol);
@@ -107,17 +105,15 @@ export function AnimatedNumber({
               />
             ) : (
               <Text
-                style={
-                  [
-                    style.flatten(["font-normal", "overflow-hidden"]),
-                    {
-                      color: textColor,
-                      fontSize: fontSizeValue,
-                      lineHeight: lineHeight,
-                    },
-                    comaStyle,
-                  ] as ViewStyle
-                }
+                style={StyleSheet.flatten<TextStyle>([
+                  style.flatten(["font-normal", "overflow-hidden"]),
+                  {
+                    color: textColor,
+                    fontSize: fontSizeValue,
+                    lineHeight: lineHeight,
+                  },
+                  comaStyle,
+                ])}
               >
                 {numberSymbol}
               </Text>

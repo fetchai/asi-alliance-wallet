@@ -1,0 +1,32 @@
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -1,4 +1,4 @@
+-import { BigNumberish } from 'starknet';
++import { BigNumberish, ResourceBoundsBN } from 'starknet';
+ import { EDataAvailabilityMode, ResourceBounds } from '@starknet-io/types-js';
+ export interface ResponseBase {
+     errorMessage: string;
+@@ -29,10 +29,12 @@
+ export interface ResponseTxSign extends ResponseHashSign {
+     h: Uint8Array;
+ }
++// The Ledger encoder calls BigInt on each bound and accepts Starknet.js bigint bounds.
++type LedgerResourceBounds = ResourceBounds | ResourceBoundsBN;
+ export type TxFields = {
+     accountAddress: string;
+     tip: BigNumberish;
+-    resourceBounds: ResourceBounds;
++    resourceBounds: LedgerResourceBounds;
+     paymaster_data: BigNumberish[];
+     chainId: string;
+     nonce: BigNumberish;
+@@ -49,7 +51,7 @@
+ export type DeployAccountFields = {
+     contractAddress: string;
+     tip: BigNumberish;
+-    resourceBounds: ResourceBounds;
++    resourceBounds: LedgerResourceBounds;
+     paymaster_data: BigNumberish[];
+     chainId: string;
+     nonce: BigNumberish;

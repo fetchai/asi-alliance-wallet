@@ -8,14 +8,13 @@ import {
 import { ChainGetter } from "../../../chain";
 import { Granter } from "./types";
 import { setupAuthzExtension } from "@cosmjs/stargate";
-import { AuthzExtension } from "@cosmjs/stargate/build/modules/authz/queries";
 import { QueryGranterGrantsResponse } from "cosmjs-types/cosmos/authz/v1beta1/query";
 
 export class ObservableQueryAuthZGranterInner extends ObservableQueryTendermint<Granter> {
   constructor(
     sharedContext: QuerySharedContext,
-    chainId: string,
-    chainGetter: ChainGetter,
+    protected readonly chainId: string,
+    protected readonly chainGetter: ChainGetter,
     protected readonly granter: string
   ) {
     const chainInfo = chainGetter.getChain(chainId);
@@ -23,7 +22,9 @@ export class ObservableQueryAuthZGranterInner extends ObservableQueryTendermint<
       sharedContext,
       chainInfo.rpc,
       async (queryClient) => {
-        const client = queryClient as unknown as AuthzExtension;
+        const client = queryClient as unknown as ReturnType<
+          typeof setupAuthzExtension
+        >;
         const response = await client.authz.granterGrants(granter);
         const decodedResponse = QueryGranterGrantsResponse.toJSON(response);
         const grantResponse = {
@@ -42,7 +43,10 @@ export class ObservableQueryAuthZGranterInner extends ObservableQueryTendermint<
   }
 
   protected override canFetch(): boolean {
-    return this.granter.length > 0;
+    return (
+      !this.chainGetter.getChain(this.chainId).features?.includes("cardano") &&
+      this.granter.length > 0
+    );
   }
 }
 

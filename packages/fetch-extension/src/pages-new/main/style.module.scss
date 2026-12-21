@@ -248,6 +248,11 @@
   font-size: 14px;
 }
 
+.wallet-address-tooltip-trigger {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .wallet-address-text {
   font-size: 14px;
   font-weight: bold;

@@ -7,7 +7,7 @@ import React, {
   useState,
 } from "react";
 import axios from "axios";
-import { Platform, Text, View, ViewStyle } from "react-native";
+import { StyleSheet, Platform, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { AndroidLineChart } from "./android-chart";
 import { IOSLineChart } from "./ios-chart";
@@ -192,7 +192,9 @@ export const LineGraph: FunctionComponent<{
   }, [cacheKey]);
 
   return (
-    <View style={[style.flatten(["margin-top-18"])] as ViewStyle}>
+    <View
+      style={StyleSheet.flatten<ViewStyle>([style.flatten(["margin-top-18"])])}
+    >
       <Text
         style={
           style.flatten([

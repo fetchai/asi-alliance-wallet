@@ -1,5 +1,12 @@
 import React, { FunctionComponent } from "react";
-import { View, Text, TouchableOpacity, ViewStyle } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  ViewStyle,
+} from "react-native";
 import { ColorPalette, useStyle } from "styles/index";
 import {
   NavigationProp,
@@ -125,18 +132,14 @@ export const GovActivityRow: FunctionComponent<{
           text={getVote(vote)}
           borderRadius={5}
           backgroundBlur={false}
-          textStyle={
-            [
-              style.flatten(["text-caption2"]),
-              { lineHeight: 14, color: getVoteBadgeColors(vote).color },
-            ] as ViewStyle
-          }
-          containerStyle={
-            [
-              style.flatten(["padding-x-12", "margin-y-4"]),
-              { backgroundColor: getVoteBadgeColors(vote).backgroundColor },
-            ] as ViewStyle
-          }
+          textStyle={StyleSheet.flatten<TextStyle>([
+            style.flatten(["text-caption2"]),
+            { lineHeight: 14, color: getVoteBadgeColors(vote).color },
+          ])}
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["padding-x-12", "margin-y-4"]),
+            { backgroundColor: getVoteBadgeColors(vote).backgroundColor },
+          ])}
         />
       </View>
     </TouchableOpacity>

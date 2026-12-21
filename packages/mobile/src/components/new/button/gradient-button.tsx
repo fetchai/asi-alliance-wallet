@@ -1,6 +1,6 @@
 import { RectButton } from "components/rect-button";
 import React, { FunctionComponent } from "react";
-import { StyleSheet, Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import { useStyle } from "styles/index";
 import LottieView from "lottie-react-native";
@@ -67,21 +67,19 @@ export const GradientButton: FunctionComponent<{
         activeOpacity={0.3}
       >
         <Text
-          style={
-            [
-              style.flatten(
-                [
-                  "text-button1",
-                  "text-center",
-                  "margin-x-10",
-                  "color-white",
-                  "background-color-transparent",
-                ],
-                [loading && "opacity-transparent"]
-              ),
-              textStyle,
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<TextStyle>([
+            style.flatten(
+              [
+                "text-button1",
+                "text-center",
+                "margin-x-10",
+                "color-white",
+                "background-color-transparent",
+              ],
+              [loading && "opacity-transparent"]
+            ),
+            textStyle,
+          ])}
         >
           {text}
         </Text>

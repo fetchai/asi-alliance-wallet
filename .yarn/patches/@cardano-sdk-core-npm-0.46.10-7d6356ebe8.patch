@@ -1,0 +1,46 @@
+diff --git a/dist/cjs/Provider/TxSubmitProvider/types.d.ts b/dist/cjs/Provider/TxSubmitProvider/types.d.ts
+index 59cd211879062096bbb4392b79ad89d84f66d31e..b515d2f687fb1f1deef94d14904fb26a3cc120fa 100644
+--- a/dist/cjs/Provider/TxSubmitProvider/types.d.ts
++++ b/dist/cjs/Provider/TxSubmitProvider/types.d.ts
+@@ -1,5 +1,6 @@
+-import Cardano, { HandleResolution, Provider } from '../..';
+-declare type SerializedTransaction = Cardano.util.HexBlob;
++import { HandleResolution, Provider } from '../..';
++import { HexBlob } from '@cardano-sdk/util';
++declare type SerializedTransaction = HexBlob;
+ export interface SubmitTxArgs {
+     signedTransaction: SerializedTransaction;
+     context?: {
+diff --git a/dist/cjs/Provider/UtxoProvider/types.d.ts b/dist/cjs/Provider/UtxoProvider/types.d.ts
+index 9248eee91415ebd5eb8ef35a8f4daa80f1310ff6..593c69ad37497036fa4eb3254f62072d4da5febc 100644
+--- a/dist/cjs/Provider/UtxoProvider/types.d.ts
++++ b/dist/cjs/Provider/UtxoProvider/types.d.ts
+@@ -1,4 +1,4 @@
+-import Cardano, { Provider } from '../..';
++import { Cardano, Provider } from '../..';
+ export interface UtxoByAddressesArgs {
+     addresses: Cardano.PaymentAddress[];
+ }
+diff --git a/dist/esm/Provider/TxSubmitProvider/types.d.ts b/dist/esm/Provider/TxSubmitProvider/types.d.ts
+index c948755e8dd503a2fe1c42f6c8a125e2dc40e0d8..3fa451fc93ab0b2b0b3e6e6acadcc405640d7ad7 100644
+--- a/dist/esm/Provider/TxSubmitProvider/types.d.ts
++++ b/dist/esm/Provider/TxSubmitProvider/types.d.ts
+@@ -1,5 +1,6 @@
+-import Cardano, { HandleResolution, Provider } from '../../index.js';
+-declare type SerializedTransaction = Cardano.util.HexBlob;
++import { HandleResolution, Provider } from '../../index.js';
++import { HexBlob } from '@cardano-sdk/util';
++declare type SerializedTransaction = HexBlob;
+ export interface SubmitTxArgs {
+     signedTransaction: SerializedTransaction;
+     context?: {
+diff --git a/dist/esm/Provider/UtxoProvider/types.d.ts b/dist/esm/Provider/UtxoProvider/types.d.ts
+index 2ad772660ecb8118a56cc9ace9c927a31897ee4a..3ba33b39113025799734d5960ad299a961b6e80f 100644
+--- a/dist/esm/Provider/UtxoProvider/types.d.ts
++++ b/dist/esm/Provider/UtxoProvider/types.d.ts
+@@ -1,4 +1,4 @@
+-import Cardano, { Provider } from '../../index.js';
++import { Cardano, Provider } from '../../index.js';
+ export interface UtxoByAddressesArgs {
+     addresses: Cardano.PaymentAddress[];
+ }

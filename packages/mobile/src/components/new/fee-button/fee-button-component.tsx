@@ -212,9 +212,9 @@ export const FeeButtonsInner: FunctionComponent<FeeButtonsProps> = observer(
         <BlurBackground
           borderRadius={12}
           blurIntensity={0}
-          containerStyle={
-            [{ backgroundColor: selected ? "#e0fedd" : "#f6f6f6" }] as ViewStyle
-          }
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            { backgroundColor: selected ? "#e0fedd" : "#f6f6f6" },
+          ])}
         >
           <RectButton
             style={
@@ -236,28 +236,24 @@ export const FeeButtonsInner: FunctionComponent<FeeButtonsProps> = observer(
               </Text>
               {price ? (
                 <Text
-                  style={
-                    [
-                      style.flatten([
-                        "padding-top-2",
-                        "text-caption2",
-                        "margin-left-6",
-                      ]),
-                      { color: "#737676" },
-                    ] as ViewStyle
-                  }
+                  style={StyleSheet.flatten<TextStyle>([
+                    style.flatten([
+                      "padding-top-2",
+                      "text-caption2",
+                      "margin-left-6",
+                    ]),
+                    { color: "#737676" },
+                  ])}
                 >
                   {price.toString()}
                 </Text>
               ) : null}
             </View>
             <Text
-              style={
-                [
-                  style.flatten(["text-center", "text-caption2"]),
-                  { color: "#737676" },
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<TextStyle>([
+                style.flatten(["text-center", "text-caption2"]),
+                { color: "#737676" },
+              ])}
             >
               {amount
                 ? formatFeeAmount(amount.hideIBCMetadata(true), isEvm)

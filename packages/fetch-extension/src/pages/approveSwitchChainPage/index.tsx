@@ -11,19 +11,14 @@ import { ToolTip } from "@components/tooltip";
 import classNames from "classnames";
 import { GithubIcon } from "@components/icon";
 import { useStore } from "../../stores";
-import { messageAndGroupListenerUnsubscribe } from "@graphQL/messages-api";
 import { handleExternalInteractionWithNoProceedNext } from "@utils/side-panel";
 
 export const ApproveSwitchChainPage: FunctionComponent = observer(() => {
-  const {
-    chainSwitchStore,
-    analyticsStore,
-    chainStore,
-    chatStore,
-    proposalStore,
-  } = useStore();
+  const { chainSwitchStore, analyticsStore } = useStore();
 
   const [isLoadingPlaceholder, setIsLoadingPlaceholder] = useState(true);
+  const [approvalFailed, setApprovalFailed] = useState(false);
+  const request = chainSwitchStore.waitingSuggestedChainId;
   const navigate = useNavigate();
 
   const interactionInfo = useInteractionInfo(() => {
@@ -44,7 +39,22 @@ export const ApproveSwitchChainPage: FunctionComponent = observer(() => {
     }, 1000);
   }, []);
 
-  if (!chainSwitchStore.waitingSuggestedChainId) {
+  if (approvalFailed) {
+    return (
+      <EmptyLayout style={{ height: "100%" }}>
+        <p role="alert">Could not switch networks.</p>
+        <ButtonV2
+          text="Continue"
+          onClick={() => {
+            setApprovalFailed(false);
+            if (!chainSwitchStore.proceedAfterApprovalFailure()) navigate("/");
+          }}
+        />
+      </EmptyLayout>
+    );
+  }
+
+  if (!request) {
     return null;
   }
 
@@ -218,11 +228,12 @@ export const ApproveSwitchChainPage: FunctionComponent = observer(() => {
                 height: "40px",
                 fontSize: "0.9rem",
               }}
-              disabled={!chainSwitchStore.waitingSuggestedChainId}
+              disabled={chainSwitchStore.isLoading}
               dataLoading={chainSwitchStore.isLoading}
               onClick={async (e: any) => {
                 e.preventDefault();
 
+                if (chainSwitchStore.isLoading) return;
                 await chainSwitchStore.reject();
 
                 if (
@@ -243,31 +254,30 @@ export const ApproveSwitchChainPage: FunctionComponent = observer(() => {
                 height: "40px",
                 fontSize: "0.9rem",
               }}
-              disabled={!chainSwitchStore.waitingSuggestedChainId}
+              disabled={chainSwitchStore.isLoading}
               dataLoading={chainSwitchStore.isLoading}
               onClick={async (e: any) => {
                 e.preventDefault();
 
-                const chainId =
-                  chainSwitchStore.waitingSuggestedChainId?.data.chainId;
-                if (chainId) {
-                  chainSwitchStore.approve(chainId);
-                  chainStore.selectChain(chainId);
-                  chainStore.saveLastViewChainId();
-                  chatStore.userDetailsStore.resetUser();
-                  proposalStore.resetProposals();
-                  chatStore.messagesStore.resetChatList();
-                  chatStore.messagesStore.setIsChatSubscriptionActive(false);
-                  messageAndGroupListenerUnsubscribe();
-                }
-
-                if (
-                  interactionInfo.interaction &&
-                  !interactionInfo.interactionInternal
-                ) {
-                  handleExternalInteractionWithNoProceedNext();
-                } else {
-                  navigate("/");
+                if (chainSwitchStore.isLoading) return;
+                try {
+                  await chainSwitchStore.approve(
+                    request.id,
+                    request.data.chainId,
+                    (proceedNext) => {
+                      if (proceedNext) return;
+                      if (
+                        interactionInfo.interaction &&
+                        !interactionInfo.interactionInternal
+                      ) {
+                        handleExternalInteractionWithNoProceedNext();
+                      } else {
+                        navigate("/");
+                      }
+                    }
+                  );
+                } catch {
+                  setApprovalFailed(true);
                 }
               }}
               text={<FormattedMessage id="chain.suggested.button.approve" />}

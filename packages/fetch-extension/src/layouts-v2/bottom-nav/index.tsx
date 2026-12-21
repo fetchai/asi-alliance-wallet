@@ -1,3 +1,4 @@
+import { observer } from "mobx-react-lite";
 import activityIcon from "@assets/svg/wireframe/clock.svg";
 import activitygreyIcon from "@assets/svg/wireframe/new-clock.svg";
 
@@ -33,13 +34,13 @@ const bottomNav = [
   },
 ];
 
-export const BottomNav = () => {
+export const BottomNav = observer(() => {
   const [isAssetsOpen, setIsAssetsOpen] = useState(false);
-  const { analyticsStore } = useStore();
+  const { analyticsStore, chainStore } = useStore();
   return !isAssetsOpen ? (
     <div className={style["bottomNavContainer"]}>
       <HomeTab />
-      <StakeTab />
+      {!chainStore.current.features?.includes("cardano") && <StakeTab />}
       <button
         style={{ cursor: "pointer" }}
         className={style["toggle"]}
@@ -56,7 +57,7 @@ export const BottomNav = () => {
   ) : (
     <WalletActions isOpen={isAssetsOpen} setIsOpen={setIsAssetsOpen} />
   );
-};
+});
 
 const HomeTab = () => <Tab {...bottomNav[0]} />;
 const StakeTab = () => {

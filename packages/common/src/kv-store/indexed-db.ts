@@ -68,6 +68,21 @@ export class IndexedDBKVStore implements KVStore {
     }
   }
 
+  async remove(key: string): Promise<void> {
+    const tx = (await this.getDB()).transaction([this.prefix()], "readwrite");
+    const store = tx.objectStore(this.prefix());
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(new Error("IndexedDB delete aborted"));
+      tx.onerror = () => reject(new Error("IndexedDB delete failed"));
+      store.delete(key);
+    });
+  }
+
+  listKeys(): Promise<string[]> {
+    return this.getAllKeys();
+  }
+
   async getAllKeys(): Promise<string[]> {
     const tx = (await this.getDB()).transaction([this.prefix()], "readonly");
     const store = tx.objectStore(this.prefix());

@@ -1,6 +1,6 @@
 import React, { FunctionComponent, useState } from "react";
 import { useStore } from "stores/index";
-import { Text, View, ViewStyle } from "react-native";
+import { StyleSheet, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { useSmartNavigation } from "navigation/smart-navigation";
 import { BlurBackground } from "components/new/blur-background/blur-background";
@@ -139,15 +139,13 @@ export const DelegatedCard: FunctionComponent<{
       <BlurBackground
         borderRadius={12}
         backgroundBlur={false}
-        containerStyle={
-          [
-            {
-              ...style.flatten(["padding-14"]),
-              backgroundColor: "#e3fee1",
-            },
-            containerStyle,
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          {
+            ...style.flatten(["padding-14"]),
+            backgroundColor: "#e3fee1",
+          },
+          containerStyle,
+        ])}
       >
         <View
           style={

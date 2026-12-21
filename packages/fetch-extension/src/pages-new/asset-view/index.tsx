@@ -481,7 +481,16 @@ export const AssetView = observer(() => {
           onClick={
             !isSendDisabled
               ? () => {
-                  navigate("/send");
+                  const denom = tokenInfo?.coinMinimalDenom;
+                  const supported = current.currencies.some(
+                    (currency) => currency.coinMinimalDenom === denom
+                  );
+                  navigate({
+                    pathname: "/send",
+                    search: supported
+                      ? `?defaultDenom=${encodeURIComponent(denom)}`
+                      : "",
+                  });
                   analyticsStore.logEvent("send_click", {
                     pageName: "Token Detail",
                   });

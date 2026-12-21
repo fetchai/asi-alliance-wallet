@@ -6,6 +6,8 @@ import { NotificationItem } from "@components/notification-messages/notification
 import { markDeliveryAsRejected } from "@utils/fetch-notification";
 import { useStore } from "../../stores";
 import { NotificationSetup, NotyphiNotification } from "@notificationTypes";
+import noNotificationIcon from "@assets/svg/no-notification-icon.svg";
+import turnOffNotificationIcon from "@assets/svg/turn-off-notification-icon.svg";
 interface NotificationPayload {
   modalType: NotificationModalType;
   notificationList?: NotyphiNotification[];
@@ -65,7 +67,7 @@ export const NotificationModal: FunctionComponent = () => {
         subHeading: "No new notifications",
         paragraph: "Add more topics or organisations in Settings.",
         showSetting: true,
-        image: "no-notification-icon.svg",
+        image: noNotificationIcon,
       });
     } else {
       setNotificationPayload({
@@ -97,7 +99,7 @@ export const NotificationModal: FunctionComponent = () => {
         heading: "",
         subHeading: "Notifications turned off",
         buttonLabel: "Turn on Notifications",
-        image: "turn-off-notification-icon.svg",
+        image: turnOffNotificationIcon,
       });
       return;
     }
@@ -181,10 +183,7 @@ export const NotificationModal: FunctionComponent = () => {
           <div className={style["notifyContainer"]}>
             <div className={style["greyCircle"]}>
               {notificationPayload.image && (
-                <img
-                  draggable={false}
-                  src={require("@assets/svg/" + notificationPayload.image)}
-                />
+                <img draggable={false} src={notificationPayload.image} alt="" />
               )}
             </div>
             <p

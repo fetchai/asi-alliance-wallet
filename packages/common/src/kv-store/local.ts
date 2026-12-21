@@ -23,6 +23,20 @@ export class LocalKVStore implements KVStore {
     return Promise.resolve(localStorage.setItem(k, JSON.stringify(data)));
   }
 
+  async remove(key: string): Promise<void> {
+    localStorage.removeItem(`${this.prefix()}/${key}`);
+  }
+
+  async listKeys(): Promise<string[]> {
+    const prefix = `${this.prefix()}/`;
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(prefix)) keys.push(key.slice(prefix.length));
+    }
+    return keys;
+  }
+
   prefix(): string {
     return this._prefix;
   }

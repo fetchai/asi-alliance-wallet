@@ -1,5 +1,5 @@
 import React, { FunctionComponent, ReactElement } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { SearchIcon } from "../icon/search-icon";
 import { useStyle } from "styles/index";
 
@@ -12,12 +12,10 @@ export const EmptyView: FunctionComponent<{
   const style = useStyle();
   return (
     <View
-      style={
-        [
-          style.flatten(["items-center", "justify-center"]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      style={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["items-center", "justify-center"]),
+        containerStyle,
+      ])}
     >
       {icon ? (
         icon
@@ -28,17 +26,15 @@ export const EmptyView: FunctionComponent<{
         />
       )}
       <Text
-        style={
-          [
-            style.flatten([
-              "subtitle2",
-              "color-gray-100",
-              "dark:color-platinum-300",
-              "margin-18",
-            ]),
-            textStyle,
-          ] as ViewStyle
-        }
+        style={StyleSheet.flatten<TextStyle>([
+          style.flatten([
+            "subtitle2",
+            "color-gray-100",
+            "dark:color-platinum-300",
+            "margin-18",
+          ]),
+          textStyle,
+        ])}
       >
         {text}
       </Text>

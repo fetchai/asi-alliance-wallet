@@ -1,6 +1,6 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, { FunctionComponent, useEffect, useRef, useState } from "react";
 import { CardModal } from "../card";
-import { ScrollView, Text, View, ViewStyle } from "react-native";
+import { Alert, ScrollView, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { useStore } from "stores/index";
 import {
@@ -11,55 +11,131 @@ import {
   useZeroAllowedGasConfig,
 } from "@keplr-wallet/hooks";
 import { Button } from "components/button";
-import { Msg as AminoMsg, EthSignType } from "@keplr-wallet/types";
+import { Msg as AminoMsg } from "@keplr-wallet/types";
 import { Msg } from "./msg";
 import { observer } from "mobx-react-lite";
 import { WCMessageRequester } from "stores/wallet-connect/msg-requester";
 import { WCAppLogoAndName } from "components/wallet-connect";
-import WalletConnect from "@walletconnect/client";
 import { renderAminoMessage } from "./amino";
 import { renderDirectMessage } from "./direct";
 import { AnyWithUnpacked } from "@keplr-wallet/cosmos";
 import { unescapeHTML } from "@keplr-wallet/common";
+import { useUnmount } from "hooks/use-unmount";
 import { MemoInputView } from "components/new/card-view/memo-input";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { FeeInSign } from "modals/sign/fee";
 import { TabBarView } from "components/new/tab-bar/tab-bar";
 import { DataTab } from "./data-tab";
+import { LedgerGranterModal } from "modals/ledger";
 import { LedgerTransectionGuideModel } from "modals/ledger/ledger-transection";
-import { signWithLedger } from "./ledger-sign";
+// The id/owner/chain/payload binding for the approval path
+// (captured request + approveWithProceedNext validate + captured-id rejects).
+import {
+  approveCapturedSignRequest,
+  captureRequestedOwner,
+  prepareSignRequest,
+  rejectCapturedSignRequest,
+} from "./sign-approval-binding";
+import { LedgerPairingCancelled, signWithCosmosLedger } from "./ledger-sign";
+import type { SignInteractionStore } from "@keplr-wallet/stores-core";
+
+type WaitingSign = NonNullable<SignInteractionStore["waitingData"]>;
+type SignModalProps = {
+  isOpen: boolean;
+  close: () => void;
+};
 
 enum TransactionTabEnum {
   Details = "Details",
   Data = "Data",
 }
 
-export const SignModal: FunctionComponent<{
-  isOpen: boolean;
-  close: () => void;
-}> = observer(({ isOpen, close }) => {
+export const SignModal: FunctionComponent<SignModalProps> = observer(
+  (props) => {
+    const { signInteractionStore, chainStore } = useStore();
+    const waiting = signInteractionStore.waitingData;
+    if (!waiting) return null;
+    try {
+      const request = prepareSignRequest(chainStore.chainInfos, waiting);
+      if (request.isTypedData) {
+        return (
+          <CardModal
+            isOpen={props.isOpen}
+            title="Cosmos EIP-712 signing is unavailable on mobile"
+            close={props.close}
+          >
+            <Button text="Reject request" onPress={props.close} />
+          </CardModal>
+        );
+      }
+      return (
+        <SignRequestModal
+          key={request.id}
+          initialRequest={request}
+          initialData={waiting.data}
+          {...props}
+        />
+      );
+    } catch {
+      return (
+        <CardModal
+          isOpen={props.isOpen}
+          title="Unable to display signing request"
+          close={props.close}
+        />
+      );
+    }
+  }
+);
+
+const SignRequestModal: FunctionComponent<
+  SignModalProps & {
+    initialRequest: ReturnType<typeof prepareSignRequest>;
+    initialData: WaitingSign["data"];
+  }
+> = observer(({ isOpen, close, initialRequest, initialData }) => {
   const {
     chainStore,
     accountStore,
     queriesStore,
     walletConnectStore,
     signInteractionStore,
+    keyRingStore,
     ledgerInitStore,
   } = useStore();
 
-  // Check that the request is from the wallet connect.
-  // If this is undefiend, the request is not from the wallet connect.
-  const [wcSession, setWCSession] = useState<
-    WalletConnect["session"] | undefined
-  >();
+  const [captured] = useState(() => initialRequest);
+  const [data] = useState(() => initialData);
+  const [validateOwner] = useState(() => captureRequestedOwner(keyRingStore));
+  useEffect(() => validateOwner.observe(), [validateOwner]);
+
+  const closed = useRef(false);
+  const pairingRef = useRef<((deviceId?: string) => void) | undefined>();
+  const [pairing, setPairing] = useState<typeof pairingRef.current>();
+
+  // Unmount can reject only the interaction this modal displayed (never a
+  // replacement that appeared meanwhile, never an unrelated sign request).
+  useUnmount(() => {
+    closed.current = true;
+    pairingRef.current?.();
+    pairingRef.current = undefined;
+    void rejectCapturedSignRequest(
+      signInteractionStore,
+      captured,
+      validateOwner
+    );
+  });
+
+  const wcSession = WCMessageRequester.isVirtualSessionURL(captured.origin)
+    ? walletConnectStore.getSession(
+        WCMessageRequester.getSessionIdFromVirtualURL(captured.origin)
+      )
+    : undefined;
 
   const style = useStyle();
-
-  const [signer, setSigner] = useState("");
+  const { requestedChainId: chainId, signer, isInternal } = captured;
   const [isApproving, setIsApproving] = useState(false);
-
-  const [chainId, setChainId] = useState(chainStore.current.chainId);
-  const ethSignType: EthSignType | undefined = undefined;
+  const approving = useRef(false);
 
   // There are services that sometimes use invalid tx to sign arbitrary data on the sign page.
   // In this case, there is no obligation to deal with it, but 0 gas is favorably allowed.
@@ -80,65 +156,38 @@ export const SignModal: FunctionComponent<{
   );
   const memoConfig = useMemoConfig(chainStore, chainId);
 
-  const signDocWapper = signInteractionStore.waitingData?.data.signDocWrapper;
   const signDocHelper = useSignDocHelper(feeConfig, memoConfig);
   amountConfig.setSignDocHelper(signDocHelper);
 
-  const [isInternal, setIsInternal] = useState(false);
   const [selectedId, setSelectedId] = useState(TransactionTabEnum.Details);
 
   const [showLedgerGuide, setShowLedgerGuide] = useState(false);
+
+  const selectLedgerDevice = () => {
+    setShowLedgerGuide(false);
+    return new Promise<string | undefined>((resolve) => {
+      pairingRef.current = resolve;
+      setPairing(() => resolve);
+    });
+  };
 
   useEffect(() => {
     setShowLedgerGuide(ledgerInitStore.isShowSignTxnGuide);
   }, [ledgerInitStore.isShowSignTxnGuide]);
 
   useEffect(() => {
-    if (signInteractionStore.waitingData) {
-      const data = signInteractionStore.waitingData;
-      setIsInternal(data.isInternal);
-      signDocHelper.setSignDocWrapper(data.data.signDocWrapper);
-      setChainId(data.data.signDocWrapper.chainId);
-      gasConfig.setGas(data.data.signDocWrapper.gas);
-      let memo = data.data.signDocWrapper.memo;
-      if (data.data.signDocWrapper.mode === "amino") {
-        // For amino-json sign doc, the memo is escaped by default behavior of golang's json marshaller.
-        // For normal users, show the escaped characters with unescaped form.
-        // Make sure that the actual sign doc's memo should be escaped.
-        // In this logic, memo should be escaped from account store or background's request signing function.
-        memo = unescapeHTML(memo);
-      }
-      memoConfig.setMemo(memo);
-      if (
-        data.data.signOptions.preferNoSetFee &&
-        data.data.signDocWrapper.fees[0]
-      ) {
-        feeConfig.setManualFee(data.data.signDocWrapper.fees[0]);
-      } else {
-        feeConfig.setFeeType("average");
-      }
-      setSigner(data.data.signer);
-
-      if (
-        data.data.origin &&
-        WCMessageRequester.isVirtualSessionURL(data.data.origin)
-      ) {
-        const sessionId = WCMessageRequester.getSessionIdFromVirtualURL(
-          data.data.origin
-        );
-        setWCSession(walletConnectStore.getSession(sessionId));
-      } else {
-        setWCSession(undefined);
-      }
+    const wrapper = data.signDocWrapper;
+    gasConfig.setGas(wrapper.gas);
+    memoConfig.setMemo(
+      wrapper.mode === "amino" ? unescapeHTML(wrapper.memo) : wrapper.memo
+    );
+    if (data.signOptions.preferNoSetFee && wrapper.fees[0]) {
+      feeConfig.setManualFee(wrapper.fees[0]);
+    } else {
+      feeConfig.setFeeType("average");
     }
-  }, [
-    feeConfig,
-    gasConfig,
-    memoConfig,
-    signDocHelper,
-    signInteractionStore.waitingData,
-    walletConnectStore,
-  ]);
+    signDocHelper.setSignDocWrapper(wrapper);
+  }, [data, feeConfig, gasConfig, memoConfig, signDocHelper]);
 
   const mode = signDocHelper.signDocWrapper
     ? signDocHelper.signDocWrapper.mode
@@ -246,8 +295,33 @@ export const SignModal: FunctionComponent<{
     return null;
   }
 
+  if (pairing) {
+    const finishPairing = (deviceId?: string) => {
+      if (pairingRef.current !== pairing) return;
+      pairingRef.current = undefined;
+      setPairing(undefined);
+      if (deviceId) setShowLedgerGuide(true);
+      pairing(deviceId);
+    };
+    return (
+      <LedgerGranterModal
+        isOpen={isOpen}
+        close={() => finishPairing()}
+        probeConnection={false}
+        onSelectDevice={async (deviceId) => finishPairing(deviceId)}
+      />
+    );
+  }
+
   return (
-    <CardModal isOpen={isOpen} title="Confirm transaction" close={close}>
+    <CardModal
+      isOpen={isOpen}
+      title="Confirm transaction"
+      close={() => {
+        closed.current = true;
+        close();
+      }}
+    >
       <TabBarView
         listItem={TransactionTabEnum}
         selected={selectedId}
@@ -284,12 +358,10 @@ export const SignModal: FunctionComponent<{
             <BlurBackground
               borderRadius={12}
               backgroundBlur={false}
-              containerStyle={
-                [
-                  style.flatten(["border-radius-8", "overflow-hidden"]),
-                  { backgroundColor: "#f6f6f6" },
-                ] as ViewStyle
-              }
+              containerStyle={[
+                style.flatten(["border-radius-8", "overflow-hidden"]),
+                { backgroundColor: "#f6f6f6" },
+              ]}
             >
               <ScrollView
                 indicatorStyle={"black"}
@@ -310,67 +382,78 @@ export const SignModal: FunctionComponent<{
             memoConfig={memoConfig}
             error={memoConfig.error?.message}
             editable={false}
-            signOptions={signInteractionStore.waitingData?.data.signOptions}
+            signOptions={data.signOptions}
             containerStyle={style.flatten(["margin-bottom-16"]) as ViewStyle}
           />
           <FeeInSign
             feeConfig={feeConfig}
             gasConfig={gasConfig}
-            signOptions={signInteractionStore.waitingData?.data.signOptions}
+            signOptions={data.signOptions}
             isInternal={isInternal}
           />
         </React.Fragment>
       ) : (
-        <DataTab signDocHelper={signDocHelper} ethSignType={ethSignType} />
+        <DataTab signDocHelper={signDocHelper} />
       )}
 
       <Button
         text="Approve Transaction"
         textStyle={style.flatten(["body2", "color-white"]) as ViewStyle}
         containerStyle={
-          [
-            style.flatten([
-              "border-radius-64",
-              "margin-top-20",
-              "background-color-dark",
-            ]),
-          ] as ViewStyle
+          style.flatten([
+            "border-radius-64",
+            "margin-top-20",
+            "background-color-dark",
+          ]) as ViewStyle
         }
         disabled={
-          signDocWapper == null ||
           signDocHelper.signDocWrapper == null ||
           memoConfig.error != null ||
           feeConfig.error != null
         }
         loading={isApproving}
         onPress={async () => {
+          const wrapper = signDocHelper.signDocWrapper;
+          if (!wrapper || approving.current) return;
+          approving.current = true;
+          setIsApproving(true);
           try {
-            if (
-              signDocHelper.signDocWrapper &&
-              signInteractionStore.waitingData
-            ) {
-              setIsApproving(true);
-              const data = signInteractionStore.waitingData;
-              // The vault keyring expects the signature of Ledger keys from the UI.
-              let signature: Uint8Array | undefined;
-              if (data.data.keyType === "ledger") {
+            await approveCapturedSignRequest(
+              signInteractionStore,
+              captured,
+              wrapper,
+              () => {
+                if (closed.current) throw new Error("interaction_closed");
+                validateOwner();
+              },
+              undefined,
+              async (signDoc, key, validate) => {
                 setShowLedgerGuide(true);
-                signature = await signWithLedger(
-                  data.data.keyInsensitive,
-                  signDocHelper.signDocWrapper
-                );
+                try {
+                  return await signWithCosmosLedger(
+                    signDoc,
+                    key,
+                    validate,
+                    selectLedgerDevice
+                  );
+                } finally {
+                  setShowLedgerGuide(false);
+                }
               }
-              await signInteractionStore.approveWithProceedNext(
-                data.id,
-                signDocHelper.signDocWrapper,
-                signature,
-                () => {}
+            );
+          } catch (error) {
+            if (
+              !closed.current &&
+              !(error instanceof LedgerPairingCancelled) &&
+              signInteractionStore.waitingData?.id === captured.id
+            ) {
+              Alert.alert(
+                "Unable to sign",
+                error instanceof Error ? error.message : "Signing failed"
               );
             }
-          } catch (error) {
-            console.log("Sign:Error", error);
           } finally {
-            setShowLedgerGuide(false);
+            approving.current = false;
             setIsApproving(false);
           }
         }}

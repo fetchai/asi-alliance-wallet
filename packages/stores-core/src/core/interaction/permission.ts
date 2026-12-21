@@ -31,6 +31,44 @@ export class PermissionStore {
     );
   }
 
+  get waitingSecret20ViewingKeyAccessPermissions() {
+    return this.waitingPermissionDatas.filter(
+      (item) =>
+        item.data.options?.permissionTypeForMessage === "secret20-viewing-key"
+    );
+  }
+
+  async actOnViewingKeyRequest(
+    id: string,
+    chainId: string | readonly string[],
+    approve: boolean,
+    validate: () => void,
+    afterFn: (proceedNext: boolean) => void | Promise<void>
+  ) {
+    validate();
+    const current = this.waitingSecret20ViewingKeyAccessPermissions[0];
+    const expectedChains = typeof chainId === "string" ? [chainId] : chainId;
+    if (
+      !current ||
+      current.id !== id ||
+      (approve && expectedChains.length !== 1) ||
+      current.data.chainIds.length !== expectedChains.length ||
+      current.data.chainIds.some(
+        (value, index) => value !== expectedChains[index]
+      )
+    )
+      throw new Error("interaction_replaced");
+    const next = (proceedNext: boolean) =>
+      afterFn(
+        proceedNext ||
+          this.waitingSecret20ViewingKeyAccessPermissions.some(
+            (item) => item.id !== id
+          )
+      );
+    if (approve) await this.approvePermissionWithProceedNext(id, next);
+    else await this.rejectPermissionWithProceedNext(id, next);
+  }
+
   @computed
   get waitingPermissionMergedData():
     | ({
@@ -39,6 +77,8 @@ export class PermissionStore {
     | undefined {
     const data = this.waitingPermissionDatas.filter(
       (data) =>
+        data.data.options?.permissionTypeForMessage !==
+          "secret20-viewing-key" &&
         !data.data.options?.isForEVM &&
         !data.data.options?.isForStarknet &&
         !data.data.options?.isForBitcoin

@@ -5,17 +5,14 @@ import {
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { SignInteractionStore } from "@keplr-wallet/stores-core";
 import {
-  EthermintChainIdHelper,
   SignDocWrapper,
   serializeSignDoc,
   Bech32Address,
 } from "@keplr-wallet/cosmos";
 import KeystoneSDK, {
   KeystoneCosmosSDK,
-  KeystoneEvmSDK,
   UR,
   utils,
-  UREncoder,
 } from "@keystonehq/keystone-sdk";
 import {
   ErrInvalidPublicKey,
@@ -23,28 +20,34 @@ import {
   ErrInvalidSignature,
   ErrInvalidSigner,
   ErrModuleKeystoneSign,
-  ErrKeystoneUSBCommunication,
   KeystoneKeys,
   KeystoneUR,
   getPathFromPubKey,
-} from "@utils/keystone";
-import {
-  createKeystoneTransport,
-  handleKeystoneUSBError,
 } from "../../../utils/keystone";
-// eslint-disable-next-line import/no-extraneous-dependencies
-import Base from "@keystonehq/hw-app-base";
-import { PlainObject } from "@keplr-wallet/background";
+import { escapeHTML } from "@keplr-wallet/common";
+import { Hash, PubKeySecp256k1 } from "@keplr-wallet/crypto";
 import { KeplrError } from "@keplr-wallet/router";
 import { LedgerOptions } from "./ledger-types";
 
 export interface KeystoneOptions {
-  isEthSigning: boolean;
-  displayQRCode: (ur: { type: string; cbor: string }) => Promise<void>;
-  scanQRCode: () => Promise<KeystoneUR>;
+  scanQRCode: (request: KeystoneUR) => Promise<KeystoneUR>;
 }
 
 export type PreSignOptions = LedgerOptions | KeystoneOptions;
+
+export function getCosmosKeystoneSignBytes(wrapper: SignDocWrapper): Buffer {
+  if (wrapper.mode === "direct") {
+    return Buffer.from(wrapper.protoSignDoc.toBytes());
+  }
+
+  const doc = wrapper.aminoSignDoc;
+  // Match the background Amino transaction result. ADR-36 bypasses memo edits.
+  return Buffer.from(
+    serializeSignDoc(
+      wrapper.isADR36SignDoc ? doc : { ...doc, memo: escapeHTML(doc.memo) }
+    )
+  );
+}
 
 export const handleCosmosPreSign = async (
   interactionData: NonNullable<SignInteractionStore["waitingData"]>,
@@ -134,111 +137,60 @@ export const handleCosmosPreSign = async (
       );
     }
     case "keystone": {
-      const keystoneOptions = options as KeystoneOptions;
-      const keystoneSDK = new KeystoneSDK({
-        origin: "ASI Alliance Extension",
-      });
-      const address = interactionData.data.signer;
+      if (!options || !("scanQRCode" in options)) {
+        throw new Error("Keystone Cosmos QR transport is unavailable");
+      }
+      if ("eip712" in interactionData.data && interactionData.data.eip712) {
+        throw new Error("Keystone QR signing is unavailable for Ethermint");
+      }
+
+      const { keyInsensitive, signer } = interactionData.data;
+      if (keyInsensitive["connectionType"] === "USB") {
+        throw new Error("Keystone USB signing is unavailable here");
+      }
+
+      const sdk = new KeystoneSDK({ origin: "ASI Alliance Extension" });
+      const publicKey = Buffer.from(interactionData.data.pubKey);
+      const signerKey = new PubKeySecp256k1(publicKey);
       const path = getPathFromPubKey(
-        interactionData.data.keyInsensitive["keys"] as KeystoneKeys,
-        Buffer.from(interactionData.data.pubKey).toString("hex")
+        keyInsensitive["keys"] as KeystoneKeys,
+        publicKey.toString("hex")
       );
-      if (path === null) {
+      if (
+        path === null ||
+        !Buffer.from(Bech32Address.fromBech32(signer).address).equals(
+          signerKey.getCosmosAddress()
+        )
+      ) {
         throw new KeplrError(
           ErrModuleKeystoneSign,
           ErrInvalidSigner,
           "Invalid signer"
         );
       }
-      const random = Buffer.alloc(16);
-      Buffer.from(interactionData.id, "hex").copy(random);
-      const requestId = utils.uuid.v4({
-        random,
-      });
-      const isEthSigning = (options as KeystoneOptions).isEthSigning;
-      let ur;
-      const signData = Buffer.from(
-        signDocWrapper.mode === "direct"
-          ? signDocWrapper.protoSignDoc.toBytes()
-          : serializeSignDoc(signDocWrapper.aminoSignDoc)
-      ).toString("hex");
-      const xfp = interactionData.data.keyInsensitive["xfp"] as string;
-      const isUSB =
-        interactionData.data.keyInsensitive["connectionType"] === "USB";
-      if (isEthSigning) {
-        ur = keystoneSDK.evm.generateSignRequest({
-          requestId,
-          signData,
-          dataType: {
-            amino: KeystoneEvmSDK.DataType.cosmosAmino,
-            direct: KeystoneEvmSDK.DataType.cosmosDirect,
-          }[signDocWrapper.mode],
-          customChainIdentifier: EthermintChainIdHelper.parse(
-            interactionData.data.chainId
-          ).ethChainId,
-          account: {
-            path,
-            xfp,
-            address: (() => {
-              if (isEthSigning) {
-                return Bech32Address.fromBech32(
-                  interactionData.data.signer
-                ).toHex(true);
-              }
-            })(),
-          },
-        });
-      } else {
-        ur = keystoneSDK.cosmos.generateSignRequest({
-          requestId,
-          signData,
-          dataType: {
-            amino: KeystoneCosmosSDK.DataType.amino,
-            direct: KeystoneCosmosSDK.DataType.direct,
-          }[signDocWrapper.mode],
-          accounts: [
-            {
-              path,
-              xfp,
-              address,
-            },
-          ],
-        });
-      }
 
-      // Keystone usb signing
-      let urResult: KeystoneUR;
-      if (isUSB) {
-        try {
-          const transport = await createKeystoneTransport();
-          const URString = new UREncoder(ur, Infinity).nextPart().toUpperCase();
-          const baseApp = new Base(transport as any);
-          const response = await baseApp.sendURRequest(URString);
-          urResult = {
-            type: response.type,
-            cbor: response.cbor.toString("hex"),
-          } as KeystoneUR;
-        } catch (e) {
-          throw new KeplrError(
-            ErrModuleKeystoneSign,
-            ErrKeystoneUSBCommunication,
-            handleKeystoneUSBError(e)
-          );
-        }
-      } else {
-        await keystoneOptions.displayQRCode({
-          type: ur.type,
-          cbor: ur.cbor.toString("hex"),
-        });
-        urResult = await keystoneOptions.scanQRCode();
-      }
+      const requestId = utils.uuid.v4();
+      const signBytes = getCosmosKeystoneSignBytes(signDocWrapper);
+      const ur = sdk.cosmos.generateSignRequest({
+        requestId,
+        signData: signBytes.toString("hex"),
+        dataType:
+          signDocWrapper.mode === "amino"
+            ? KeystoneCosmosSDK.DataType.amino
+            : KeystoneCosmosSDK.DataType.direct,
+        accounts: [
+          { path, xfp: keyInsensitive["xfp"] as string, address: signer },
+        ],
+      });
+      const response = await options.scanQRCode({
+        type: ur.type,
+        cbor: ur.cbor.toString("hex"),
+      });
 
       let signResult;
       try {
-        signResult = keystoneSDK[
-          isEthSigning ? "evm" : "cosmos"
-        ].parseSignature(
-          new UR(Buffer.from(urResult.cbor, "hex"), urResult.type)
+        signResult = sdk.cosmos.parseSignature(
+          new UR(Buffer.from(response.cbor, "hex"), response.type)
         );
       } catch (e) {
         throw new KeplrError(
@@ -247,6 +199,7 @@ export const handleCosmosPreSign = async (
           e.message || "Invalid signature"
         );
       }
+
       if (signResult.requestId !== requestId) {
         throw new KeplrError(
           ErrModuleKeystoneSign,
@@ -254,22 +207,26 @@ export const handleCosmosPreSign = async (
           "Invalid request id"
         );
       }
-      if (
-        "publicKey" in signResult &&
-        signResult.publicKey !==
-          (
-            (interactionData.data.keyInsensitive["keys"] as PlainObject)[
-              path
-            ] as PlainObject
-          )["pubKey"]
-      ) {
+      if (signResult.publicKey !== publicKey.toString("hex")) {
         throw new KeplrError(
           ErrModuleKeystoneSign,
           ErrInvalidPublicKey,
           "Invalid public key"
         );
       }
-      return Buffer.from(signResult.signature, "hex");
+
+      const signature = Buffer.from(signResult.signature, "hex");
+      if (
+        signature.length !== 64 ||
+        !signerKey.verifyDigest32(Hash.sha256(signBytes), signature)
+      ) {
+        throw new KeplrError(
+          ErrModuleKeystoneSign,
+          ErrInvalidSignature,
+          "Invalid signature for the approved payload"
+        );
+      }
+      return signature;
     }
     default:
       return;

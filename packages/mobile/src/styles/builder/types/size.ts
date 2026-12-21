@@ -1,54 +1,55 @@
+import type { DimensionValue } from "react-native";
 export type StyleBuilderWidthDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `width-${string & K}`]: {
-    width: string | number;
+    width: DimensionValue;
   };
 };
 
 export type StyleBuilderMinWidthDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `min-width-${string & K}`]: {
-    minWidth: string | number;
+    minWidth: DimensionValue;
   };
 };
 
 export type StyleBuilderMaxWidthDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `max-width-${string & K}`]: {
-    maxWidth: string | number;
+    maxWidth: DimensionValue;
   };
 };
 
 export type StyleBuilderHeightDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `height-${string & K}`]: {
-    height: string | number;
+    height: DimensionValue;
   };
 };
 
 export type StyleBuilderMinHeightDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `min-height-${string & K}`]: {
-    minHeight: string | number;
+    minHeight: DimensionValue;
   };
 };
 
 export type StyleBuilderMaxHeightDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `max-height-${string & K}`]: {
-    maxHeight: string | number;
+    maxHeight: DimensionValue;
   };
 };
 
 export type StyleBuilderSizeDefinitions<
-  Widths extends Record<string, string | number>,
-  Heights extends Record<string, string | number>
+  Widths extends Record<string, DimensionValue>,
+  Heights extends Record<string, DimensionValue>
 > = StyleBuilderWidthDefinitions<Widths> &
   StyleBuilderMinWidthDefinitions<Widths> &
   StyleBuilderMaxWidthDefinitions<Widths> &

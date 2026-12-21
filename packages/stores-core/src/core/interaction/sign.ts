@@ -17,6 +17,10 @@ export type SignInteractionData =
         forceTopUp?: boolean;
       };
       keyType: string;
+      // Vault id of the key background confirmed for this request. The sign UI
+      // binds the owner check to this identity instead of whatever wallet
+      // happens to be selected when the window hydrates.
+      keyId: string;
       keyInsensitive: PlainObject;
 
       eip712?: {
@@ -37,12 +41,24 @@ export type SignInteractionData =
         forceTopUp?: boolean;
       };
       keyType: string;
+      keyId: string;
       keyInsensitive: PlainObject;
     };
 
 export class SignInteractionStore {
   constructor(protected readonly interactionStore: InteractionStore) {
     makeObservable(this);
+  }
+
+  get waitingRequest() {
+    return this.interactionStore.getAllData<SignInteractionData>(
+      "request-sign-cosmos"
+    )[0];
+  }
+
+  /** True once the first background interaction snapshot has been loaded. */
+  get isInitialized(): boolean {
+    return this.interactionStore.isInitialized;
   }
 
   @computed
@@ -115,8 +131,26 @@ export class SignInteractionStore {
     afterFn: (proceedNext: boolean) => void | Promise<void>,
     options: {
       preDelay?: number;
+      validate?: () => void;
     } = {}
   ) {
+    const original = this.waitingData;
+    if (!original || original.id !== id)
+      throw new Error("interaction_replaced");
+    const chainId = original.data.chainId;
+    if (
+      !newSignDocWrapper.isADR36SignDoc &&
+      newSignDocWrapper.chainId !== chainId
+    )
+      throw new Error("chain_changed");
+    if (options.preDelay && options.preDelay > 0)
+      await new Promise((resolve) => setTimeout(resolve, options.preDelay));
+    options.validate?.();
+    if (
+      this.waitingData?.id !== id ||
+      this.waitingData.data.chainId !== chainId
+    )
+      throw new Error("interaction_replaced");
     const res = (() => {
       if (newSignDocWrapper.mode === "amino") {
         return {
@@ -135,7 +169,7 @@ export class SignInteractionStore {
         signature,
       },
       afterFn,
-      options
+      { ...options, preDelay: undefined }
     );
   }
 
@@ -143,6 +177,7 @@ export class SignInteractionStore {
     id: string,
     afterFn: (proceedNext: boolean) => void | Promise<void>
   ) {
+    if (this.waitingData?.id !== id) throw new Error("interaction_replaced");
     await this.interactionStore.rejectWithProceedNext(id, afterFn);
   }
 

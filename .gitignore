@@ -43,8 +43,9 @@ packages/proto-types/proto-types-gen/src
 
 storybook-static
 build-storybook.log
-/.yarn/
 
 .xcode.env
 .xcode.env.local
 cached-packages.json
+
+/packages/cardano/tsconfig.tsbuildinfo

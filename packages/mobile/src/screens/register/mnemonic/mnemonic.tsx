@@ -122,12 +122,10 @@ export const MnemonicScreen: FunctionComponent = observer(() => {
           headingMode={"normal"}
           backgroundBlur={false}
           headingStyle={style.flatten(["body3", "color-black"]) as ViewStyle}
-          cardStyle={
-            [
-              style.flatten(["margin-y-10", "margin-bottom-24"]),
-              { backgroundColor: "#f6f6f6" },
-            ] as ViewStyle
-          }
+          cardStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["margin-y-10", "margin-bottom-24"]),
+            { backgroundColor: "#f6f6f6" },
+          ])}
           trailingIconComponent={
             isTimedOut ? (
               Platform.OS === "ios" ? (
@@ -299,12 +297,10 @@ export const MnemonicScreen: FunctionComponent = observer(() => {
       </TouchableOpacity>
       <View style={style.flatten(["flex-1"])} />
       <Button
-        containerStyle={
-          [
-            style.flatten(["border-radius-32", "background-color-dark"]),
-            { opacity: !isSelected || !toggleCheckBox ? 0.8 : 1 },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["border-radius-32", "background-color-dark"]),
+          { opacity: !isSelected || !toggleCheckBox ? 0.8 : 1 },
+        ])}
         text="Continue"
         size="large"
         rippleColor="black@10%"

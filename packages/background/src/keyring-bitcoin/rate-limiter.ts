@@ -9,6 +9,10 @@ export interface QueuedRequest<T> {
   resolve: (value: T) => void;
   reject: (error: Error) => void;
   addedAt: number;
+  // true once processQueue has removed the request from the queue and
+  // started its callback; a deadline that fires for a started request
+  // rejects only the caller and must not touch the queue
+  started: boolean;
 }
 
 export const DEFAULT_RATE_LIMIT_TIMEOUT = 30000;
@@ -34,16 +38,6 @@ export class RateLimiter {
       const timeout = options?.timeout ?? this.options.timeout;
       const addedAt = Date.now();
 
-      // set timeout
-      const timeoutId = setTimeout(() => {
-        // remove from queue
-        const index = this.queue.findIndex((req) => req.addedAt === addedAt);
-        if (index !== -1) {
-          this.queue.splice(index, 1);
-        }
-        reject(new Error("Request timeout"));
-      }, timeout);
-
       const queuedRequest: QueuedRequest<T> = {
         fn,
         resolve: (value: T) => {
@@ -55,7 +49,22 @@ export class RateLimiter {
           reject(error);
         },
         addedAt,
+        started: false,
       };
+
+      // deadline measured from the moment the request was added; the
+      // watchdog removes exactly its own request object (identity, not
+      // enqueue timestamp), so requests added in the same millisecond
+      // cannot evict each other
+      const timeoutId = setTimeout(() => {
+        if (!queuedRequest.started) {
+          const index = this.queue.indexOf(queuedRequest);
+          if (index !== -1) {
+            this.queue.splice(index, 1);
+          }
+        }
+        reject(new Error("Request timeout"));
+      }, timeout);
 
       this.queue.push(queuedRequest);
 
@@ -76,6 +85,12 @@ export class RateLimiter {
 
       const request = this.queue.shift();
       if (!request) break;
+
+      // the request is running from here on: its deadline watchdog may
+      // still reject the caller, but it never modifies the queue, and
+      // the loop below keeps awaiting the callback so the next request
+      // only starts after this one settles
+      request.started = true;
 
       try {
         // record request before execution

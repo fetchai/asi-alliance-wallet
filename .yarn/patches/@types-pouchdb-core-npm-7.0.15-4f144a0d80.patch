@@ -1,0 +1,75 @@
+diff --git a/index.d.ts b/index.d.ts
+index 163d4f4b53b72ba67689b0b1bef2e01642f154f5..cacf7b2435f3ba31d9ceac89868e596565ec2cb8 100644
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -1,3 +1,4 @@
++/// <reference types="node" />
+ /// <reference types="debug" />
+ /// <reference types="pouchdb-find" />
+ /// <reference lib="dom" />
+@@ -8,64 +9,7 @@ interface Blob {
+     slice(start?: number, end?: number, contentType?: string): Blob;
+ }
+ 
+-interface Buffer extends Uint8Array {
+-    write(string: string, offset?: number, length?: number, encoding?: string): number;
+-    toString(encoding?: string, start?: number, end?: number): string;
+-    toJSON(): { type: "Buffer"; data: any[] };
+-    equals(otherBuffer: Buffer): boolean;
+-    compare(
+-        otherBuffer: Buffer,
+-        targetStart?: number,
+-        targetEnd?: number,
+-        sourceStart?: number,
+-        sourceEnd?: number,
+-    ): number;
+-    copy(targetBuffer: Buffer, targetStart?: number, sourceStart?: number, sourceEnd?: number): number;
+-    slice(start?: number, end?: number): Buffer;
+-    writeUIntLE(value: number, offset: number, byteLength: number, noAssert?: boolean): number;
+-    writeUIntBE(value: number, offset: number, byteLength: number, noAssert?: boolean): number;
+-    writeIntLE(value: number, offset: number, byteLength: number, noAssert?: boolean): number;
+-    writeIntBE(value: number, offset: number, byteLength: number, noAssert?: boolean): number;
+-    readUIntLE(offset: number, byteLength: number, noAssert?: boolean): number;
+-    readUIntBE(offset: number, byteLength: number, noAssert?: boolean): number;
+-    readIntLE(offset: number, byteLength: number, noAssert?: boolean): number;
+-    readIntBE(offset: number, byteLength: number, noAssert?: boolean): number;
+-    readUInt8(offset: number, noAssert?: boolean): number;
+-    readUInt16LE(offset: number, noAssert?: boolean): number;
+-    readUInt16BE(offset: number, noAssert?: boolean): number;
+-    readUInt32LE(offset: number, noAssert?: boolean): number;
+-    readUInt32BE(offset: number, noAssert?: boolean): number;
+-    readInt8(offset: number, noAssert?: boolean): number;
+-    readInt16LE(offset: number, noAssert?: boolean): number;
+-    readInt16BE(offset: number, noAssert?: boolean): number;
+-    readInt32LE(offset: number, noAssert?: boolean): number;
+-    readInt32BE(offset: number, noAssert?: boolean): number;
+-    readFloatLE(offset: number, noAssert?: boolean): number;
+-    readFloatBE(offset: number, noAssert?: boolean): number;
+-    readDoubleLE(offset: number, noAssert?: boolean): number;
+-    readDoubleBE(offset: number, noAssert?: boolean): number;
+-    swap16(): Buffer;
+-    swap32(): Buffer;
+-    swap64(): Buffer;
+-    writeUInt8(value: number, offset: number, noAssert?: boolean): number;
+-    writeUInt16LE(value: number, offset: number, noAssert?: boolean): number;
+-    writeUInt16BE(value: number, offset: number, noAssert?: boolean): number;
+-    writeUInt32LE(value: number, offset: number, noAssert?: boolean): number;
+-    writeUInt32BE(value: number, offset: number, noAssert?: boolean): number;
+-    writeInt8(value: number, offset: number, noAssert?: boolean): number;
+-    writeInt16LE(value: number, offset: number, noAssert?: boolean): number;
+-    writeInt16BE(value: number, offset: number, noAssert?: boolean): number;
+-    writeInt32LE(value: number, offset: number, noAssert?: boolean): number;
+-    writeInt32BE(value: number, offset: number, noAssert?: boolean): number;
+-    writeFloatLE(value: number, offset: number, noAssert?: boolean): number;
+-    writeFloatBE(value: number, offset: number, noAssert?: boolean): number;
+-    writeDoubleLE(value: number, offset: number, noAssert?: boolean): number;
+-    writeDoubleBE(value: number, offset: number, noAssert?: boolean): number;
+-    fill(value: any, offset?: number, end?: number): this;
+-    indexOf(value: string | number | Buffer, byteOffset?: number, encoding?: string): number;
+-    lastIndexOf(value: string | number | Buffer, byteOffset?: number, encoding?: string): number;
+-    includes(value: string | number | Buffer, byteOffset?: number, encoding?: string): boolean;
+-}
++// Use Node Buffer; avoid a competing global Buffer declaration.
+ 
+ interface EventEmitter {
+     addListener(event: string | symbol, listener: Function): this;

@@ -271,8 +271,9 @@ export class CosmosAccountImpl {
     currency: AppCurrency,
     recipient: string
   ) {
-    const denomHelper = new DenomHelper(currency.coinMinimalDenom);
     const chainInfo = this.chainGetter.getChain(this.chainId);
+    if (chainInfo.features?.includes("cardano")) return undefined;
+    const denomHelper = new DenomHelper(currency.coinMinimalDenom);
     const isEvm =
       (chainInfo.features?.includes("eth-key-sign") &&
         chainInfo.features?.includes("eth-address-gen") &&

@@ -1,6 +1,13 @@
 import React, { FunctionComponent, useState } from "react";
 import { observer } from "mobx-react-lite";
-import { Text, TouchableOpacity, View, ViewStyle } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  ViewStyle,
+} from "react-native";
 import { Button } from "components/button";
 import { ArrowDownIcon } from "components/new/icon/arrow-down";
 import { ArrowUpIcon } from "components/new/icon/arrow-up";
@@ -201,7 +208,11 @@ export const TokenBalanceSection: FunctionComponent<{
           }
         >
           <View style={style.flatten(["flex-row"]) as ViewStyle}>
-            <View style={[style.flatten(["margin-right-12"])] as ViewStyle}>
+            <View
+              style={StyleSheet.flatten<ViewStyle>([
+                style.flatten(["margin-right-12"]),
+              ])}
+            >
               <LockIcon size={13} color={style.flatten(["color-dark"]).color} />
             </View>
             <View style={style.flatten(["flex-1"]) as ViewStyle}>
@@ -222,12 +233,10 @@ export const TokenBalanceSection: FunctionComponent<{
                   }
                 >
                   <Text
-                    style={
-                      [
-                        style.flatten(["color-dark", "text-caption2"]),
-                        { lineHeight: 15 },
-                      ] as ViewStyle
-                    }
+                    style={StyleSheet.flatten<TextStyle>([
+                      style.flatten(["color-dark", "text-caption2"]),
+                      { lineHeight: 15 },
+                    ])}
                   >
                     {!showCalendar ? "View calendar" : "Hide calendar"}
                   </Text>
@@ -254,12 +263,10 @@ export const TokenBalanceSection: FunctionComponent<{
                   }
                 >
                   <Text
-                    style={
-                      [
-                        style.flatten(["color-dark", "text-caption2"]),
-                        { lineHeight: 15 },
-                      ] as ViewStyle
-                    }
+                    style={StyleSheet.flatten<TextStyle>([
+                      style.flatten(["color-dark", "text-caption2"]),
+                      { lineHeight: 15 },
+                    ])}
                   >
                     Learn more
                   </Text>

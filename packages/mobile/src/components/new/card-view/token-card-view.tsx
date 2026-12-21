@@ -1,5 +1,12 @@
 import React, { FunctionComponent, ReactElement } from "react";
-import { View, Text, ViewStyle, TouchableOpacity } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  View,
+  Text,
+  ViewStyle,
+  TouchableOpacity,
+} from "react-native";
 import { useStyle } from "styles/index";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { IconButton } from "components/new/button/icon";
@@ -34,16 +41,14 @@ export const TokenCardView: FunctionComponent<{
       <BlurBackground
         borderRadius={12}
         backgroundBlur={false}
-        containerStyle={
-          [
-            style.flatten([
-              "padding-18",
-              "justify-center",
-              "background-color-gray-5",
-            ]),
-            containerStyle,
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "padding-18",
+            "justify-center",
+            "background-color-gray-5",
+          ]),
+          containerStyle,
+        ])}
       >
         <View
           style={
@@ -67,12 +72,10 @@ export const TokenCardView: FunctionComponent<{
                 style={style.flatten(["flex-row", "flex-wrap"]) as ViewStyle}
               >
                 <Text
-                  style={
-                    [
-                      style.flatten(["body3", "padding-2", "color-dark"]),
-                      titleStyle,
-                    ] as ViewStyle
-                  }
+                  style={StyleSheet.flatten<TextStyle>([
+                    style.flatten(["body3", "padding-2", "color-dark"]),
+                    titleStyle,
+                  ])}
                 >
                   {title}
                 </Text>
@@ -135,12 +138,10 @@ export const TokenCardView: FunctionComponent<{
         </View>
         {bottomContent && (
           <View
-            style={
-              [
-                style.flatten(["flex-row", "margin-top-16"]),
-                bottomContentStyle,
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<ViewStyle>([
+              style.flatten(["flex-row", "margin-top-16"]),
+              bottomContentStyle,
+            ])}
           >
             {bottomContent}
           </View>

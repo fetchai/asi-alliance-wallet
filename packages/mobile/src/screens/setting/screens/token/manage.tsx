@@ -6,14 +6,13 @@ import { Image, Text, View, ViewStyle } from "react-native";
 import { CoinPretty } from "@keplr-wallet/unit";
 import { useStyle } from "styles/index";
 import { TrashCanIcon } from "components/icon";
-import { Currency } from "@keplr-wallet/types";
+import { TokenInfo } from "@keplr-wallet/background";
 import { BorderlessButton } from "react-native-gesture-handler";
 
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { ConfirmCardModel } from "components/new/confirm-modal";
 import { Button } from "components/button";
 import { useSmartNavigation } from "navigation/smart-navigation";
-import { TokenInfo } from "@keplr-wallet/background";
 
 export const SettingManageTokensScreen: FunctionComponent = observer(() => {
   const {
@@ -28,7 +27,8 @@ export const SettingManageTokensScreen: FunctionComponent = observer(() => {
 
   const style = useStyle();
 
-  const tokens = tokensStore.getTokens(chainStore.current.chainId);
+  const chainId = chainStore.current.chainId;
+  const tokens = tokensStore.getTokens(chainId);
 
   const queryBalances = queriesStore
     .get(chainStore.current.chainId)
@@ -50,9 +50,9 @@ export const SettingManageTokensScreen: FunctionComponent = observer(() => {
           return (
             <ManageTokenItem
               key={token.currency.coinMinimalDenom}
-              chainInfo={chainStore.current}
-              balance={balance}
+              chainId={chainId}
               token={token}
+              balance={balance}
             />
           );
         })
@@ -115,18 +115,15 @@ export const SettingManageTokensScreen: FunctionComponent = observer(() => {
 export const ManageTokenItem: FunctionComponent<{
   containerStyle?: ViewStyle;
 
-  chainInfo: {
-    stakeCurrency?: Currency;
-  };
-  balance: CoinPretty;
+  chainId: string;
   token: TokenInfo;
-}> = observer(({ containerStyle, balance, token }) => {
-  const { chainStore, tokensStore, analyticsStore } = useStore();
+  balance: CoinPretty;
+}> = observer(({ containerStyle, chainId, token, balance }) => {
+  const { tokensStore, analyticsStore } = useStore();
 
   const style = useStyle();
 
   const smartNavigation = useSmartNavigation();
-
   const [showConfirmModal, setConfirmModal] = useState(false);
 
   // The IBC currency could have long denom (with the origin chain/channel information).
@@ -136,19 +133,17 @@ export const ManageTokenItem: FunctionComponent<{
     <BlurBackground
       borderRadius={12}
       backgroundBlur={false}
-      containerStyle={
-        [
-          style.flatten([
-            "padding-x-18",
-            "padding-y-20",
-            "margin-y-6",
-            "flex-row",
-            "items-center",
-            "background-color-gray-5",
-          ]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      containerStyle={[
+        style.flatten([
+          "padding-x-18",
+          "padding-y-20",
+          "margin-y-6",
+          "flex-row",
+          "items-center",
+          "background-color-gray-5",
+        ]) as ViewStyle,
+        containerStyle,
+      ]}
     >
       <Text
         style={
@@ -176,13 +171,6 @@ export const ManageTokenItem: FunctionComponent<{
           }}
           onPress={() => {
             setConfirmModal(true);
-
-            if (
-              tokensStore.getTokens(chainStore.current.chainId).length === 0 &&
-              smartNavigation.canGoBack()
-            ) {
-              smartNavigation.goBack();
-            }
           }}
         >
           <ConfirmCardModel
@@ -195,10 +183,13 @@ export const ManageTokenItem: FunctionComponent<{
                 action: confirm ? "Yes" : "No",
               });
               if (confirm) {
-                await tokensStore.removeToken(
-                  chainStore.current.chainId,
-                  token
-                );
+                await tokensStore.removeToken(chainId, token);
+                if (
+                  tokensStore.getTokens(chainId).length === 0 &&
+                  smartNavigation.canGoBack()
+                ) {
+                  smartNavigation.goBack();
+                }
               }
             }}
           />

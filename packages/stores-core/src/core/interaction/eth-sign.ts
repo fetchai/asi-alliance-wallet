@@ -43,8 +43,21 @@ export class SignEthereumInteractionStore {
     afterFn: (proceedNext: boolean) => void | Promise<void>,
     options: {
       preDelay?: number;
+      validate?: () => void;
     } = {}
   ) {
+    const original = this.waitingData;
+    if (!original || original.id !== id)
+      throw new Error("interaction_replaced");
+    const chainId = original.data.chainId;
+    if (options.preDelay && options.preDelay > 0)
+      await new Promise((resolve) => setTimeout(resolve, options.preDelay));
+    options.validate?.();
+    if (
+      this.waitingData?.id !== id ||
+      this.waitingData.data.chainId !== chainId
+    )
+      throw new Error("interaction_replaced");
     await this.interactionStore.approveWithProceedNextV2(
       id,
       {
@@ -52,7 +65,7 @@ export class SignEthereumInteractionStore {
         signature,
       },
       afterFn,
-      options
+      { ...options, preDelay: undefined }
     );
   }
 
@@ -60,6 +73,7 @@ export class SignEthereumInteractionStore {
     id: string,
     afterFn: (proceedNext: boolean) => void | Promise<void>
   ) {
+    if (this.waitingData?.id !== id) throw new Error("interaction_replaced");
     await this.interactionStore.rejectWithProceedNext(id, afterFn);
   }
 

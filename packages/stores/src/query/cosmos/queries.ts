@@ -1,4 +1,4 @@
-import { QueriesSetBase } from "../queries";
+import { assertChainSupportsQueries, QueriesSetBase } from "../queries";
 import { QuerySharedContext } from "../../common";
 import { ChainGetter } from "../../chain";
 import { ObservableQueryAccount } from "./account";
@@ -118,6 +118,7 @@ export class CosmosQueriesImpl {
     chainId: string,
     chainGetter: ChainGetter
   ) {
+    assertChainSupportsQueries(chainId, chainGetter);
     this.queryRPCStatus = new ObservableQueryRPCStatus(
       sharedContext,
       chainId,

@@ -1,0 +1,26 @@
+diff --git a/dist/cjs/messaging/util.d.ts b/dist/cjs/messaging/util.d.ts
+index 1511f3cb2b20064d3e6b33704738232f33aac998..68453ba358d3939912295b33962b933edbee29af 100644
+--- a/dist/cjs/messaging/util.d.ts
++++ b/dist/cjs/messaging/util.d.ts
+@@ -7,7 +7,7 @@ export declare const isFactoryCallMessage: (message: any) => message is FactoryC
+ export declare const isResponseMessage: (message: any) => message is ResponseMessage<unknown>;
+ export declare const isCompletionMessage: (message: any) => message is CompletionMessage;
+ export declare const isEmitMessage: (message: any) => message is EmitMessage;
+-export declare const newMessageId: (<T extends ArrayLike<number>>(options: import("uuid").V4Options | null | undefined, buffer: T, offset?: number | undefined) => T) & ((options?: import("uuid").V4Options | undefined) => string);
++export declare const newMessageId: typeof import('uuid').v4;
+ export declare const deriveChannelName: (channel: ChannelName, path: string) => ChannelName;
+ export declare const disabledApiMsg: InternalMsg;
+ export declare const isNotDisabledApiMsg: (msg: unknown) => boolean;
+diff --git a/dist/esm/messaging/util.d.ts b/dist/esm/messaging/util.d.ts
+index 157292a5c119db9f73c7fe00c11dd54582208e83..76007deb5236c159a6d2e9542da2aeaf245e6d35 100644
+--- a/dist/esm/messaging/util.d.ts
++++ b/dist/esm/messaging/util.d.ts
+@@ -7,7 +7,7 @@ export declare const isFactoryCallMessage: (message: any) => message is FactoryC
+ export declare const isResponseMessage: (message: any) => message is ResponseMessage<unknown>;
+ export declare const isCompletionMessage: (message: any) => message is CompletionMessage;
+ export declare const isEmitMessage: (message: any) => message is EmitMessage;
+-export declare const newMessageId: (<T extends ArrayLike<number>>(options: import("uuid").V4Options | null | undefined, buffer: T, offset?: number | undefined) => T) & ((options?: import("uuid").V4Options | undefined) => string);
++export declare const newMessageId: typeof import('uuid').v4;
+ export declare const deriveChannelName: (channel: ChannelName, path: string) => ChannelName;
+ export declare const disabledApiMsg: InternalMsg;
+ export declare const isNotDisabledApiMsg: (msg: unknown) => boolean;

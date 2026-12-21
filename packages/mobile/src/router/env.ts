@@ -7,15 +7,10 @@ export class RNEnv {
 
     return {
       isInternalMsg,
-      // Required by @keplr-wallet/background 0.13+ (permission / interaction).
-      // Without this, handlers crash on `env.sender.tab` and keyring UI can stall.
       sender,
       requestInteraction: async (_, msg) => {
-        // Url is not used in the mobile envirment.
-        // Url is neccessary to open the popup to interact with user in the extension environment.
-        // But, in mobile environment, the background and frontend are running in the same proccess.
-        // So, there is no need to open the popup from background.
-        // The interaction should be handled via the interaction stores.
+        // The mobile UI and background share a process, so interaction
+        // messages go directly to the UI router.
         return await new RNMessageRequesterInternalToUI().sendMessage(
           APP_PORT,
           msg

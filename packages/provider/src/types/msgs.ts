@@ -1209,7 +1209,7 @@ export class GetKeyRingStatusMsg extends Message<{
   }
 
   override approveExternal(): boolean {
-    return true;
+    return false;
   }
 
   validateBasic(): void {
@@ -1225,13 +1225,43 @@ export class GetKeyRingStatusMsg extends Message<{
   }
 }
 
-export class GetCosmosKeysForEachVaultSettledMsg extends Message<
-  SettledResponses<
-    Key & {
-      vaultId: string;
+/** Stable identity is present on failures as well as successful reads. */
+export type VaultKeyResponses = (SettledResponses<
+  Key & { vaultId: string }
+>[number] & {
+  vaultId: string;
+})[];
+
+/** External listing enumerates server-owned identities, never caller-supplied IDs. */
+export class ListCosmosAccountsMsg extends Message<VaultKeyResponses> {
+  static type(): string {
+    return "list-cosmos-accounts";
+  }
+
+  constructor(public readonly chainId: string) {
+    super();
+  }
+
+  override approveExternal(): boolean {
+    return true;
+  }
+
+  validateBasic(): void {
+    if (typeof this.chainId !== "string" || !this.chainId) {
+      throw new Error("chain id not set");
     }
-  >
-> {
+  }
+
+  route(): string {
+    return "keyring-cosmos";
+  }
+
+  type(): string {
+    return ListCosmosAccountsMsg.type();
+  }
+}
+
+export class GetCosmosKeysForEachVaultSettledMsg extends Message<VaultKeyResponses> {
   public static type() {
     return "GetCosmosKeysForEachVaultSettledMsg";
   }
@@ -1244,21 +1274,24 @@ export class GetCosmosKeysForEachVaultSettledMsg extends Message<
   }
 
   override approveExternal(): boolean {
-    return true;
+    return false;
   }
 
   validateBasic(): void {
-    if (!this.chainId) {
+    if (typeof this.chainId !== "string" || !this.chainId) {
       throw new Error("chain id not set");
     }
 
-    if (!this.vaultIds || this.vaultIds.length === 0) {
+    if (!Array.isArray(this.vaultIds)) {
       throw new Error("vaultIds are not set");
     }
 
     const seen = new Map<string, boolean>();
 
     for (const vaultId of this.vaultIds) {
+      if (typeof vaultId !== "string" || !vaultId) {
+        throw new Error("Invalid vaultId");
+      }
       if (seen.get(vaultId)) {
         throw new Error(`vaultId ${vaultId} is duplicated`);
       }

@@ -22,6 +22,16 @@ import {
   SwitchNetworkByChainIdMsg,
   SetSelectedChainMsg,
   GetNetworkMsg,
+  GetNetworkProjectionMsg,
+  GetSignSwitchContextMsg,
+  SelectSelectedChainIfCurrentMsg,
+  SignSwitchOwnerStamp,
+  sameSignSwitchOwner,
+  validateSignSwitchOwner,
+  SelectSelectedChainMsg,
+  IssueSignSwitchTicketMsg,
+  GetSignSwitchTicketValidMsg,
+  ClearSignSwitchTicketMsg,
 } from "./messages";
 import { ChainInfo } from "@keplr-wallet/types";
 import { getBasicAccessPermissionType, PermissionService } from "../permission";
@@ -32,11 +42,13 @@ type Writeable<T> = { -readonly [P in keyof T]: T[P] };
 export const getHandler: (
   chainsService: ChainsService,
   permissionService: PermissionService,
-  permissionInteractiveService: PermissionInteractiveService
+  permissionInteractiveService: PermissionInteractiveService,
+  readSignSwitchOwner?: () => SignSwitchOwnerStamp
 ) => Handler = (
   chainsService,
   permissionService,
-  permissionInteractiveService
+  permissionInteractiveService,
+  readSignSwitchOwner
 ) => {
   return (env: Env, msg: Message<unknown>) => {
     switch (msg.constructor) {
@@ -47,6 +59,81 @@ export const getHandler: (
           chainsService,
           permissionInteractiveService
         )(env, msg as GetChainInfosWithCoreTypesMsg);
+      case GetSignSwitchContextMsg:
+      case SelectSelectedChainIfCurrentMsg: {
+        if (!env.isInternalMsg || !readSignSwitchOwner)
+          throw Error("Sign switch context unavailable");
+        const read = () => {
+          const owner = readSignSwitchOwner();
+          validateSignSwitchOwner(owner);
+          return { ...owner };
+        };
+        if (msg instanceof GetSignSwitchContextMsg) {
+          const owner = read();
+          return chainsService.getNetworkProjection().then(({ selection }) => {
+            if (!sameSignSwitchOwner(owner, read()))
+              throw Error("Sign switch owner changed");
+            return { selection, owner };
+          });
+        }
+        const command = msg as SelectSelectedChainIfCurrentMsg;
+        command.validateBasic();
+        const guard = () => {
+          if (!sameSignSwitchOwner(command.expectedOwner, read()))
+            throw Error("Sign switch owner changed");
+        };
+        return chainsService
+          .selectSignSwitchIfCurrent(
+            command.chainId,
+            command.expectedSelection,
+            guard,
+            command.mode,
+            command.expectedTicket
+          )
+          .then((selection) => {
+            if (!selection) return { status: "not_current" as const };
+            try {
+              guard();
+              if (
+                command.mode === "compensate" &&
+                (!command.expectedTicket ||
+                  !chainsService.hasSignSwitchTicket(command.expectedTicket))
+              )
+                throw Error("Sign switch ticket changed");
+              return { status: "selected" as const, selection, owner: read() };
+            } catch {
+              return { status: "selected_context_revoked" as const, selection };
+            }
+          });
+      }
+      case GetNetworkProjectionMsg:
+        return chainsService.getNetworkProjection();
+      case SelectSelectedChainMsg: {
+        const { chainId, expectedSelection } = msg as SelectSelectedChainMsg;
+        return expectedSelection
+          ? chainsService.selectRegisteredChainIfCurrent(
+              chainId,
+              expectedSelection
+            )
+          : chainsService.selectChainWithAck(chainId);
+      }
+      case IssueSignSwitchTicketMsg: {
+        const ticket = msg as IssueSignSwitchTicketMsg;
+        return chainsService.issueSignSwitchTicket(
+          ticket.interactionId,
+          ticket.chainId
+        );
+      }
+      case GetSignSwitchTicketValidMsg: {
+        const ticket = msg as GetSignSwitchTicketValidMsg;
+        return chainsService
+          .isSignSwitchTicketValid(ticket.interactionId, ticket.expectedChainId)
+          .then((valid) => ({ valid }));
+      }
+      case ClearSignSwitchTicketMsg:
+        return chainsService.clearSignSwitchTicket(
+          (msg as ClearSignSwitchTicketMsg).interactionId
+        );
       case SetSelectedChainMsg:
         return handleSetSelectedChainMsg(chainsService)(
           env,
@@ -139,7 +226,7 @@ const handleSetSelectedChainMsg: (
   service: ChainsService
 ) => InternalHandler<SetSelectedChainMsg> = (service) => {
   return async (_, msg) => {
-    service.setSelectedChain(msg.chainId);
+    await service.setSelectedChain(msg.chainId);
   };
 };
 
@@ -151,15 +238,12 @@ const handleSwitchNetworkByChainId: (
   permissionService
 ) => {
   return async (env, msg) => {
-    if (await service.hasChainInfo(msg.chainId)) {
-      // If suggested chain info is registered then switch else just return.
-      await service.switchChainByChainId(
-        env,
-        msg.chainId,
-        msg.origin,
-        permissionService
-      );
-    }
+    await service.switchChainByChainId(
+      env,
+      msg.chainId,
+      msg.origin,
+      permissionService
+    );
   };
 };
 
@@ -251,8 +335,8 @@ const handleNeedSuggestChainInfoInteractionMsg: (
 const handleRemoveSuggestedChainInfoMsg: (
   service: ChainsService
 ) => InternalHandler<RemoveSuggestedChainInfoMsg> = (service) => {
-  return (_, msg) => {
-    service.removeSuggestedChainInfo(msg.chainId);
+  return async (_, msg) => {
+    await service.removeSuggestedChainInfo(msg.chainId);
     return {
       chainInfos: service.getChainInfosWithCoreTypes(),
       modularChainInfos: service.getModularChainInfos(),
@@ -263,8 +347,8 @@ const handleRemoveSuggestedChainInfoMsg: (
 const handleSetChainEndpointsMsg: (
   service: ChainsService
 ) => InternalHandler<SetChainEndpointsMsg> = (service) => {
-  return (_, msg) => {
-    service.setEndpoint(msg.chainId, {
+  return async (_, msg) => {
+    await service.setEndpoint(msg.chainId, {
       rpc: msg.rpc,
       rest: msg.rest,
       evmRpc: msg.evmRpc,
@@ -279,8 +363,8 @@ const handleSetChainEndpointsMsg: (
 const handleClearChainEndpointsMsg: (
   service: ChainsService
 ) => InternalHandler<ClearChainEndpointsMsg> = (service) => {
-  return (_, msg) => {
-    service.clearEndpoint(msg.chainId);
+  return async (_, msg) => {
+    await service.clearEndpoint(msg.chainId);
     return {
       chainInfos: service.getChainInfosWithCoreTypes(),
       modularChainInfos: service.getModularChainInfos(),

@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useState } from "react";
 import {
+  TextStyle,
   Platform,
   StyleSheet,
   Text,
@@ -51,12 +52,10 @@ export const MemoInputView: FunctionComponent<{
       <View style={containerStyle}>
         {label ? (
           <Text
-            style={
-              [
-                style.flatten(["padding-y-4", "color-gray-400", "margin-y-8"]),
-                labelStyle,
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten(["padding-y-4", "color-gray-400", "margin-y-8"]),
+              labelStyle,
+            ])}
           >
             {label}
           </Text>
@@ -64,41 +63,37 @@ export const MemoInputView: FunctionComponent<{
         <BlurBackground
           borderRadius={12}
           blurIntensity={16}
-          containerStyle={
-            [
-              style.flatten(
-                [
-                  "padding-x-18",
-                  "padding-y-12",
-                  "flex-row",
-                  "border-width-1",
-                  "border-color-gray-100",
-                ],
-                [
-                  isFocused && "border-color-sky-focus",
-                  error ? "border-color-red-250" : undefined,
-                ]
-              ),
-              inputContainerStyle,
-            ] as ViewStyle
-          }
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten(
+              [
+                "padding-x-18",
+                "padding-y-12",
+                "flex-row",
+                "border-width-1",
+                "border-color-gray-100",
+              ],
+              [
+                isFocused && "border-color-sky-focus",
+                error ? "border-color-red-250" : undefined,
+              ]
+            ),
+            inputContainerStyle,
+          ])}
         >
           <View style={style.flatten(["flex-3"]) as ViewStyle}>
             <TextInput
               placeholderTextColor={style.flatten(["color-gray-300"]).color}
-              style={
-                [
-                  style.flatten(["body3", "color-dark", "padding-0"]),
-                  Platform.select({
-                    ios: {},
-                    android: {
-                      // On android, the text input's height does not equals to the line height by strange.
-                      // To fix this problem, set the height explicitly.
-                      height: 19,
-                    },
-                  }),
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<ViewStyle>([
+                style.flatten(["body3", "color-dark", "padding-0"]),
+                Platform.select({
+                  ios: {},
+                  android: {
+                    // On android, the text input's height does not equals to the line height by strange.
+                    // To fix this problem, set the height explicitly.
+                    height: 19,
+                  },
+                }),
+              ])}
               keyboardType={
                 Platform.OS === "ios" ? "ascii-capable" : "visible-password"
               }

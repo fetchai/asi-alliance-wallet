@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import { useNavigate } from "react-router";
 import { Form } from "reactstrap";
+import { flowResult } from "mobx";
 import { ButtonV2 } from "@components-v2/buttons/button";
 import style from "./style.module.scss";
 import { useStore } from "../../../stores";
@@ -32,6 +33,7 @@ export const AddCosmosChain: FunctionComponent = () => {
   const loadingIndicator = useLoadingIndicator();
   const notification = useNotification();
   const { chainStore, analyticsStore } = useStore();
+  const submissionPending = useRef(false);
   const [info, setInfo] = useState("");
   const [hasErrors, setHasErrors] = useState(false);
   const [autoFetchNetworkDetails, setAutoFetchNetworkDetails] = useState(true);
@@ -332,6 +334,9 @@ export const AddCosmosChain: FunctionComponent = () => {
 
   const handleSubmit = async (e: any) => {
     e.preventDefault();
+    if (submissionPending.current) return;
+    const expectedSelection = chainStore.selectionSnapshot;
+    submissionPending.current = true;
     try {
       loadingIndicator.setIsLoading("chain-suggest-switch", true);
       // checking if the provided endpoint is a valid rest/rpc url
@@ -365,18 +370,31 @@ export const AddCosmosChain: FunctionComponent = () => {
         setInfo(
           "Invalid REST or RPC endpoint. Please provide a valid endpoint."
         );
-        loadingIndicator.setIsLoading("chain-suggest-switch", false);
         return;
       }
-      await chainStore.addCustomChainInfo(newChainInfo);
+      const outcome = await flowResult(
+        chainStore.addCustomChainInfo(newChainInfo)
+      );
       dispatchGlobalEventExceptSelf("keplr_suggested_chain_added");
-      await chainStore.selectChain(newChainInfo.chainId);
-      await chainStore.saveLastViewChainId();
+      let selected = false;
+      if (outcome === "applied") {
+        try {
+          const committedChainId = chainStore.getChain(
+            newChainInfo.chainId
+          ).chainId;
+          await chainStore.selectChain(committedChainId, expectedSelection);
+          selected = true;
+        } catch {
+          // The registry commit is independent of the optional selection.
+        }
+      }
       notification.push({
-        type: "success",
+        type: selected ? "success" : "warning",
         placement: "top-center",
         duration: 5,
-        content: `Succesfully added chain ${newChainInfo.chainName}`,
+        content: selected
+          ? `Successfully added chain ${newChainInfo.chainName}`
+          : `Added ${newChainInfo.chainName}, but the network switch could not be confirmed.`,
         canDelete: true,
         transition: { duration: 0.25 },
       });
@@ -386,7 +404,6 @@ export const AddCosmosChain: FunctionComponent = () => {
       });
     } catch (error) {
       console.error(error);
-      loadingIndicator.setIsLoading("chain-suggest-switch", false);
       notification.push({
         type: "danger",
         placement: "top-center",
@@ -397,6 +414,9 @@ export const AddCosmosChain: FunctionComponent = () => {
       });
       setInfo("Error adding chain.");
       setHasErrors(true);
+    } finally {
+      submissionPending.current = false;
+      loadingIndicator.setIsLoading("chain-suggest-switch", false);
     }
   };
 

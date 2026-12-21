@@ -1,6 +1,7 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
 import { PageWithScrollView } from "components/page";
 import {
+  StyleSheet,
   FlatList,
   Text,
   TouchableOpacity,
@@ -180,19 +181,17 @@ export const VerifyMnemonicScreen: FunctionComponent = () => {
           scrollEnabled={false}
         />
         <Button
-          containerStyle={
-            [
-              style.flatten([
-                "border-radius-32",
-                "margin-top-24",
-                "background-color-dark",
-              ]),
-              {
-                opacity:
-                  wordSet.join(" ") !== newMnemonicConfig.mnemonic ? 0.8 : 1,
-              },
-            ] as ViewStyle
-          }
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten([
+              "border-radius-32",
+              "margin-top-24",
+              "background-color-dark",
+            ]),
+            {
+              opacity:
+                wordSet.join(" ") !== newMnemonicConfig.mnemonic ? 0.8 : 1,
+            },
+          ])}
           text="Continue"
           size="large"
           loading={isCreating}
@@ -233,18 +232,16 @@ const WordButton: FunctionComponent<{
     >
       <BlurBackground
         backgroundBlur={false}
-        containerStyle={
-          [
-            style.flatten([
-              "padding-y-8",
-              "items-center",
-              "border-radius-64",
-              "border-width-1",
-              "border-color-gray-100",
-            ]),
-            used && { backgroundColor: ColorPalette["gray-55"] },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "padding-y-8",
+            "items-center",
+            "border-radius-64",
+            "border-width-1",
+            "border-color-gray-100",
+          ]),
+          used && { backgroundColor: ColorPalette["gray-55"] },
+        ])}
       >
         <Text
           style={

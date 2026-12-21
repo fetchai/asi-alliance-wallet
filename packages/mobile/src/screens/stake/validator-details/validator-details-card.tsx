@@ -1,7 +1,7 @@
 import React, { FunctionComponent, useMemo } from "react";
 import { useStore } from "stores/index";
 import { Staking } from "@keplr-wallet/stores";
-import { FlatList, Text, View, ViewStyle } from "react-native";
+import { StyleSheet, FlatList, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { CoinPretty, Dec } from "@keplr-wallet/unit";
 import {
@@ -73,9 +73,11 @@ export const ValidatorDetailsCard: FunctionComponent<{
   );
   const APR = ARR.mul(new Dec(1 - validatorCom));
 
+  const stakeCurrency = chainStore.current.stakeCurrency;
   const votingPower =
     validator &&
-    new CoinPretty(chainStore.current.stakeCurrency, new Dec(validator?.tokens))
+    stakeCurrency &&
+    new CoinPretty(stakeCurrency, new Dec(validator.tokens))
       .maxDecimals(0)
       .toString();
 
@@ -112,12 +114,10 @@ export const ValidatorDetailsCard: FunctionComponent<{
         <BlurBackground
           borderRadius={12}
           backgroundBlur={false}
-          containerStyle={
-            [
-              style.flatten(["padding-18", "background-color-gray-5"]),
-              containerStyle,
-            ] as ViewStyle
-          }
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["padding-18", "background-color-gray-5"]),
+            containerStyle,
+          ])}
         >
           <View
             style={

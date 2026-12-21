@@ -23,13 +23,18 @@ export class InExtensionMessageRequester implements MessageRequester {
       routerId: getKeplrExtensionRouterId(),
     };
 
-    const result = JSONUint8Array.unwrap(
-      await browser.runtime.sendMessage({
-        port,
-        type: msg.type(),
-        msg: JSONUint8Array.wrap(msg),
-      })
-    );
+    const raw = await browser.runtime.sendMessage({
+      port,
+      type: msg.type(),
+      msg: JSONUint8Array.wrap(msg),
+    });
+
+    // Reject raw transport null/undefined before unwrap.
+    if (raw === null || raw === undefined) {
+      throw new Error("Null result");
+    }
+
+    const result = JSONUint8Array.unwrap(raw);
 
     if (!result) {
       throw new Error("Null result");
@@ -74,13 +79,18 @@ export class InExtensionMessageRequester implements MessageRequester {
       routerId: getKeplrExtensionRouterId(),
     };
 
-    const result = JSONUint8Array.unwrap(
-      await browser.tabs.sendMessage(tabId, {
-        port,
-        type: msg.type(),
-        msg: JSONUint8Array.wrap(msg),
-      })
-    );
+    const raw = await browser.tabs.sendMessage(tabId, {
+      port,
+      type: msg.type(),
+      msg: JSONUint8Array.wrap(msg),
+    });
+
+    // Reject raw transport null/undefined before unwrap.
+    if (raw === null || raw === undefined) {
+      throw new Error("Null result");
+    }
+
+    const result = JSONUint8Array.unwrap(raw);
 
     if (!result) {
       throw new Error("Null result");

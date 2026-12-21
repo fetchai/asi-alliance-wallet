@@ -1,19 +1,24 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, {
+  FunctionComponent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Modal, ModalBody } from "reactstrap";
 import { ButtonV2 } from "@components-v2/buttons/button";
 import style from "./ledger-app-modal.module.scss";
 import { observer } from "mobx-react-lite";
+import { reaction } from "mobx";
 import { useStore } from "../../../stores";
-import { InExtensionMessageRequester } from "@keplr-wallet/router-extension";
-import { BACKGROUND_PORT } from "@keplr-wallet/router";
-import { TryLedgerInitMsg, LedgerApp } from "@keplr-wallet/background";
+import { KeyRingService } from "@keplr-wallet/background";
+import { resolveRegisteredChainFamily } from "@keplr-wallet/common";
 import { dispatchGlobalEventExceptSelf } from "@utils/global-events";
 import { getRejectionMessage, isKeyRingRejection } from "@utils/rejection";
 import { useNotification } from "@components/notification";
 
 export const LedgerAppModal: FunctionComponent = observer(() => {
-  const { chainStore, accountStore, ledgerInitStore, keyRingStore } =
-    useStore();
+  const { chainStore, accountStore, keyRingStore } = useStore();
   const accountInfo = accountStore.getAccount(chainStore.current.chainId);
   const notification = useNotification();
 
@@ -32,7 +37,19 @@ export const LedgerAppModal: FunctionComponent = observer(() => {
   }, [chainStore, chainStore.current.chainId]);
 
   const [isLoading, setIsLoading] = useState(false);
-  const isOpen = isKeyRingRejection(accountInfo.rejectionReason, 901);
+  const connectAttempt = useRef<(() => void) | undefined>();
+  const eligibleNetwork = (chainId: string) =>
+    KeyRingService.isEthereumLedgerNetwork(
+      resolveRegisteredChainFamily(chainId, chainStore.modularChainInfos)
+    );
+  const isOpen =
+    keyRingStore.status === "unlocked" &&
+    keyRingStore.selectedKeyInfo?.type === "ledger" &&
+    chainStore.current.chainId === chainStore.selectionSnapshot.chainId &&
+    eligibleNetwork(chainStore.current.chainId) &&
+    isKeyRingRejection(accountInfo.rejectionReason, 901);
+
+  useLayoutEffect(() => () => connectAttempt.current?.(), []);
 
   useEffect(() => {
     if (!isOpen) {
@@ -66,15 +83,31 @@ export const LedgerAppModal: FunctionComponent = observer(() => {
               height: "50px",
             }}
             disabled={isLoading}
-            onClick={(e: any) => {
+            onClick={async (e: React.MouseEvent) => {
               e.preventDefault();
 
-              if (prevChainId[0]) {
-                chainStore.selectChain(prevChainId[0]);
-              } else {
-                chainStore.selectChain(chainStore.chainInfos[0].chainId);
+              const target =
+                prevChainId[0] ?? chainStore.chainInfos[0]?.chainId;
+              if (!target) return;
+
+              setIsLoading(true);
+              try {
+                await chainStore.selectChain(
+                  target,
+                  chainStore.selectionSnapshot
+                );
+              } catch {
+                notification.push({
+                  type: "warning",
+                  placement: "top-center",
+                  duration: 5,
+                  content: "Could not switch networks. Please try again.",
+                  canDelete: true,
+                  transition: { duration: 0.25 },
+                });
+              } finally {
+                setIsLoading(false);
               }
-              chainStore.saveLastViewChainId();
             }}
           />
           <ButtonV2
@@ -89,33 +122,55 @@ export const LedgerAppModal: FunctionComponent = observer(() => {
             disabled={isLoading}
             dataLoading={isLoading}
             onClick={async () => {
+              const vaultId = keyRingStore.selectedKeyInfo?.id;
+              const selection = chainStore.selectionSnapshot;
+              if (
+                !isOpen ||
+                !vaultId ||
+                accountInfo !== accountStore.getAccount(selection.chainId) ||
+                connectAttempt.current
+              ) {
+                return;
+              }
+
+              const isCurrent = () =>
+                keyRingStore.status === "unlocked" &&
+                keyRingStore.selectedKeyInfo?.id === vaultId &&
+                chainStore.selectionSnapshot.chainId === selection.chainId &&
+                chainStore.selectionSnapshot.revision === selection.revision &&
+                eligibleNetwork(selection.chainId);
+              if (!isCurrent()) return;
+
+              let revoked = false;
+              const stop = () => {
+                revoked = true;
+                dispose();
+                if (connectAttempt.current === stop)
+                  connectAttempt.current = undefined;
+              };
+              const dispose = reaction(isCurrent, (current) => {
+                if (!current) {
+                  stop();
+                  setIsLoading(false);
+                }
+              });
+              connectAttempt.current = stop;
               setIsLoading(true);
 
               try {
-                const pubkey =
-                  await new InExtensionMessageRequester().sendMessage(
-                    BACKGROUND_PORT,
-                    new TryLedgerInitMsg(
-                      LedgerApp.Ethereum,
-                      ledgerInitStore.cosmosLikeApp || "Cosmos"
-                    )
-                  );
-                if (keyRingStore?.selectedKeyInfo) {
-                  if (!keyRingStore.selectedKeyInfo.insensitive?.["Ethereum"]) {
-                    await keyRingStore.appendLedgerKeyApp(
-                      keyRingStore.selectedKeyInfo.id,
-                      pubkey,
-                      "Ethereum"
-                    );
-                    dispatchGlobalEventExceptSelf(
-                      "keplr_ledger_app_connected",
-                      keyRingStore.selectedKeyInfo.id
-                    );
-                  }
-                  accountInfo.disconnect();
-                  await accountInfo.init();
-                }
+                await keyRingStore.initializeEthereumLedgerKey(
+                  vaultId,
+                  selection
+                );
+                if (revoked || !isCurrent()) return;
+                dispatchGlobalEventExceptSelf(
+                  "keplr_ledger_app_connected",
+                  vaultId
+                );
+                accountInfo.disconnect();
+                await accountInfo.init();
               } catch (e) {
+                if (revoked || !isCurrent()) return;
                 const message =
                   getRejectionMessage(e) ||
                   (e instanceof Error ? e.message : "") ||
@@ -131,7 +186,10 @@ export const LedgerAppModal: FunctionComponent = observer(() => {
                   },
                 });
               } finally {
-                setIsLoading(false);
+                if (!revoked) {
+                  stop();
+                  setIsLoading(false);
+                }
               }
             }}
           />

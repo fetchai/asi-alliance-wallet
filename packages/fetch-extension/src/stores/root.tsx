@@ -1,4 +1,10 @@
+import { startCardanoFinancialProjection } from "./cardano-financial-projection";
+import { repairSelectedCardanoChain } from "../utils/cardano-chain-repair";
 import { ChainStore } from "./chain";
+import {
+  attachExtensionNetworkProjectionListeners,
+  createSelectedVaultChainsCallback,
+} from "../utils/network-surfaces-sync";
 import { CommunityChainInfoRepo, EmbedChainInfos } from "../config";
 import {
   AmplitudeApiKey,
@@ -10,6 +16,8 @@ import {
   ICNSInfo,
 } from "../config.ui";
 import {
+  CardanoQueriesStore,
+  ChainGetter,
   AccountStore,
   CoinGeckoPriceStore,
   CosmosAccount,
@@ -58,7 +66,7 @@ import {
   GravityBridgeCurrencyRegistrar,
   AxelarEVMBridgeCurrencyRegistrar,
 } from "@keplr-wallet/stores-etc";
-import { ExtensionKVStore } from "@keplr-wallet/common";
+import { ExtensionKVStore, KVStore } from "@keplr-wallet/common";
 import {
   ContentScriptEnv,
   ContentScriptGuards,
@@ -66,7 +74,7 @@ import {
   InExtensionMessageRequester,
   InteractionAddon,
 } from "@keplr-wallet/router-extension";
-import { APP_PORT } from "@keplr-wallet/router";
+import { APP_PORT, BACKGROUND_PORT } from "@keplr-wallet/router";
 import { FiatCurrency } from "@keplr-wallet/types";
 import { UIConfigStore } from "./ui-config";
 import { FeeType } from "@keplr-wallet/hooks";
@@ -74,10 +82,16 @@ import { AnalyticsStore, NoopAnalyticsClient } from "@keplr-wallet/analytics";
 import { ChainIdHelper } from "@keplr-wallet/cosmos";
 import { ExtensionAnalyticsClient } from "../analytics";
 import {
+  GetCardanoFinancialSnapshotMsg,
+  GetCardanoTxHistoryMsg,
+  LoadMoreCardanoTxHistoryMsg,
   InteractionIdPingMsg,
   InteractionPingMsg,
 } from "@keplr-wallet/background";
 import { setInteractionDataHref } from "@utils/index";
+
+import { AddressCacheSyncManager } from "./address-cache-sync-manager";
+import { dispatchGlobalEventExceptSelf } from "../utils/global-events";
 
 let _sidePanelWindowId: number | undefined;
 async function getSidePanelWindowId(): Promise<number | undefined> {
@@ -101,6 +115,7 @@ export class RootStore {
   public readonly chainStore: ChainStore;
   public readonly chainsUIForegroundStore: ChainsUIForegroundStore;
   public readonly keyRingStore: KeyRingStore;
+  public readonly addressCacheSyncManager: AddressCacheSyncManager;
   public readonly ibcChannelStore: IBCChannelStore;
   public readonly chatStore: ChatStore;
   public readonly proposalStore: ProposalStore;
@@ -121,6 +136,7 @@ export class RootStore {
   public readonly accountSwitchStore: AccountSwitchStore;
   public readonly icnsInteractionStore: ICNSInteractionStore;
 
+  public readonly cardanoQueriesStore: CardanoQueriesStore;
   public readonly queriesStore: QueriesStore<
     [
       CosmosQueries,
@@ -308,12 +324,20 @@ export class RootStore {
     ObservableQuery.experimentalDeferInitialQueryController =
       new DeferInitialQueryController();
 
-    this.keyRingStore = new KeyRingStore(
-      {
-        dispatchEvent: (type: string) => {
-          window.dispatchEvent(new Event(type));
-        },
+    const identityEvents = {
+      dispatchEvent: (type: string) => {
+        window.dispatchEvent(new Event(type));
+        if (type === "keplr_keystorechange") {
+          try {
+            dispatchGlobalEventExceptSelf("keplr_keyring_changed");
+          } catch {
+            console.warn("Wallet update notification unavailable");
+          }
+        }
       },
+    };
+    this.keyRingStore = new KeyRingStore(
+      identityEvents,
       new InExtensionMessageRequester()
     );
 
@@ -328,13 +352,11 @@ export class RootStore {
       ObservableQuery.experimentalDeferInitialQueryController
     );
 
+    attachExtensionNetworkProjectionListeners({ chainStore: this.chainStore });
+
     this.chainsUIForegroundStore = new ChainsUIForegroundStore(
       router,
-      (vaultId) => {
-        if (this.keyRingStore.selectedKeyInfo?.id === vaultId) {
-          this.chainStore.updateEnabledChainIdentifiersFromBackground();
-        }
-      }
+      createSelectedVaultChainsCallback(this.keyRingStore, this.chainStore)
     );
 
     this.ibcChannelStore = new IBCChannelStore(
@@ -361,31 +383,28 @@ export class RootStore {
       CommunityChainInfoRepo
     );
     this.chainSwitchStore = new ChainSwitchStore(this.interactionStore);
-    this.accountSwitchStore = new AccountSwitchStore(this.interactionStore);
+    this.accountSwitchStore = new AccountSwitchStore(
+      this.interactionStore,
+      new InExtensionMessageRequester(),
+      {
+        notifyCommitted: () =>
+          identityEvents.dispatchEvent("keplr_keystorechange"),
+        refresh: async () => {
+          await this.keyRingStore.refreshKeyRingStatus();
+        },
+        syncNetwork: () => this.chainStore.syncNetworkProjection(),
+        matches: (receipt) =>
+          this.keyRingStore.selectedKeyInfo?.id === receipt.targetVaultId &&
+          this.chainStore.projectionReady &&
+          this.chainStore.current.chainId === receipt.chainId &&
+          this.chainStore.acceptedRevision === receipt.networkRevision,
+      }
+    );
     this.icnsInteractionStore = new ICNSInteractionStore(this.interactionStore);
 
-    this.queriesStore = new QueriesStore(
+    this.queriesStore = createRootQueriesStore(
       new ExtensionKVStore("store_queries"),
-      this.chainStore,
-      {
-        responseDebounceMs: 75,
-      },
-      CosmosQueries.use(),
-      CosmwasmQueries.use(),
-      SecretQueries.use({
-        apiGetter: getKeplrFromWindow,
-      }),
-      OsmosisQueries.use(),
-      KeplrETCQueries.use({
-        ethereumURL: EthereumEndpoint,
-        skipTokenInfoBaseURL: "",
-        skipTokenInfoAPIURI: "",
-        txCodecBaseURL: "",
-        topupBaseURL: "",
-      }),
-      ICNSQueries.use(),
-      FNSQueries.use(),
-      EvmQueries.use()
+      this.chainStore
     );
     this.activityStore = new ActivityStore(
       new ExtensionKVStore("store_activity_config"),
@@ -629,10 +648,72 @@ export class RootStore {
       }
     );
 
+    this.addressCacheSyncManager = new AddressCacheSyncManager(
+      this.chainStore,
+      this.keyRingStore,
+      new InExtensionMessageRequester(),
+      1500,
+      3,
+      () =>
+        repairSelectedCardanoChain({
+          selected: this.keyRingStore.selectedKeyInfo,
+          chainId: this.chainStore.current.chainId,
+          networkRevision: this.chainStore.acceptedRevision,
+          cardano: !!this.chainStore.current.features?.includes("cardano"),
+          requester: new InExtensionMessageRequester(),
+          syncNetwork: () => this.chainStore.syncNetworkProjection(),
+        })
+    );
+    const financialRequester = new InExtensionMessageRequester();
+    this.cardanoQueriesStore = new CardanoQueriesStore(
+      (chainId) =>
+        financialRequester.sendMessage(
+          BACKGROUND_PORT,
+          new GetCardanoFinancialSnapshotMsg(chainId)
+        ),
+      (chainId, more, visible) =>
+        financialRequester.sendMessage(
+          BACKGROUND_PORT,
+          more
+            ? new LoadMoreCardanoTxHistoryMsg(chainId, visible)
+            : new GetCardanoTxHistoryMsg(chainId, visible)
+        )
+    );
+    startCardanoFinancialProjection(this);
     router.listen(APP_PORT);
   }
 }
 
 export function createRootStore() {
   return new RootStore();
+}
+
+/** Shared by the production root and its query-runtime integration checks. */
+export function createRootQueriesStore(
+  kvStore: KVStore,
+  chainGetter: ChainGetter
+): RootStore["queriesStore"] {
+  return new QueriesStore(
+    kvStore,
+    chainGetter,
+    {
+      responseDebounceMs: 75,
+    },
+    CosmosQueries.use(),
+    CosmwasmQueries.use(),
+    SecretQueries.use({
+      apiGetter: getKeplrFromWindow,
+    }),
+    OsmosisQueries.use(),
+    KeplrETCQueries.use({
+      ethereumURL: EthereumEndpoint,
+      skipTokenInfoBaseURL: "",
+      skipTokenInfoAPIURI: "",
+      txCodecBaseURL: "",
+      topupBaseURL: "",
+    }),
+    ICNSQueries.use(),
+    FNSQueries.use(),
+    EvmQueries.use()
+  );
 }

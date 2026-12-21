@@ -133,6 +133,7 @@ export class ChainsUpdateService {
         // 그러므로 delay를 나중에 준다.
         const chainInfos = this.chainsService.getChainInfos();
         for (const chainInfo of chainInfos) {
+          if (!this.resolveUpdatableChainId(chainInfo.chainId)) continue;
           // No need to wait
           this.updateChainInfo(chainInfo.chainId).catch(() => {
             // unreachable / flaky endpoints during chain update
@@ -158,8 +159,10 @@ export class ChainsUpdateService {
       });
       const chainIdentifiers = this.chainsUIService.allEnabledChainIdentifiers;
       for (const chainIdentifier of chainIdentifiers) {
+        const chainId = this.resolveUpdatableChainId(chainIdentifier, true);
+        if (!chainId) continue;
         // No need to wait
-        this.updateChainInfo(chainIdentifier).catch(() => {
+        this.updateChainInfo(chainId).catch(() => {
           // unreachable / flaky endpoints during chain update
         });
       }
@@ -175,6 +178,7 @@ export class ChainsUpdateService {
       .getChainInfos()
       .map((c) => c.chainId);
     for (const chainIdentifier of chainIdentifiers) {
+      if (!this.resolveUpdatableChainId(chainIdentifier)) continue;
       // No need to wait
       promises.push(
         (async () => {
@@ -198,10 +202,12 @@ export class ChainsUpdateService {
 
     const chainIdentifiers = this.chainsUIService.allEnabledChainIdentifiers;
     for (const chainIdentifier of chainIdentifiers) {
+      const chainId = this.resolveUpdatableChainId(chainIdentifier, true);
+      if (!chainId) continue;
       // No need to wait
       promises.push(
         (async () => {
-          const u = await this.updateChainInfo(chainIdentifier);
+          const u = await this.updateChainInfo(chainId);
           if (u) {
             updated = true;
           }
@@ -214,7 +220,44 @@ export class ChainsUpdateService {
     return updated;
   }
 
+  // Enabled-chain persistence stores identifiers; direct callers must supply an
+  // exact registered ID. Resolve identifiers only at that persistence boundary.
+  protected resolveUpdatableChainId(
+    chainId: string,
+    fromIdentifier = false
+  ): string | undefined {
+    const registry = this.chainsService.getModularChainInfos();
+    const matches = registry.filter((entry) =>
+      fromIdentifier
+        ? ChainIdHelper.parse(entry.chainId).identifier === chainId
+        : entry.chainId === chainId
+    );
+    if (matches.length !== 1) return undefined;
+    const registeredId = matches[0].chainId;
+    // The underlying updater is keyed by identifier, so aliases must not select
+    // a different registered family even when the caller supplied an exact ID.
+    const identifier = ChainIdHelper.parse(registeredId).identifier;
+    if (
+      registry.filter(
+        (entry) => ChainIdHelper.parse(entry.chainId).identifier === identifier
+      ).length !== 1
+    ) {
+      return undefined;
+    }
+    try {
+      const resolved =
+        this.chainsService.resolveRegisteredChainFamily(registeredId);
+      return resolved?.family === "cosmos" || resolved?.family === "evm"
+        ? registeredId
+        : undefined;
+    } catch (_) {
+      // Malformed registry module data must fail closed before updater I/O.
+      return undefined;
+    }
+  }
+
   protected async updateChainInfo(chainId: string): Promise<boolean> {
+    if (!this.resolveUpdatableChainId(chainId)) return false;
     const chainIdentifier = ChainIdHelper.parse(chainId).identifier;
 
     const lastUpdateStartTime =
@@ -237,16 +280,18 @@ export class ChainsUpdateService {
     let updated1 = false;
     if (!chainInfo.updateFromRepoDisabled) {
       try {
-        updated1 = await this.chainsService.tryUpdateChainInfoFromRepo(
-          chainIdentifier
-        );
+        updated1 = await this.chainsService.tryUpdateChainInfoFromRepo(chainId);
       } catch {
         // Ignore error to proceed to tryUpdateChainInfoFromRpcOrRest if it fails.
       }
     }
 
+    // Repository updates may replace metadata or advance the canonical ID.
+    // Re-check the current registered family before starting RPC/REST probes.
+    const currentChainId = this.resolveUpdatableChainId(chainIdentifier, true);
+    if (!currentChainId) return updated1;
     const updated2 = await this.chainsService
-      .tryUpdateChainInfoFromRpcOrRest(chainIdentifier)
+      .tryUpdateChainInfoFromRpcOrRest(currentChainId)
       .catch(() => {
         return false;
       });

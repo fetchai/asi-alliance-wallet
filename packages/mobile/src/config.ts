@@ -1,6 +1,5 @@
 import { Bech32Address } from "@keplr-wallet/cosmos";
-import { ChainInfo, ModularChainInfo } from "@keplr-wallet/types";
-import { ChainInfoWithSuggestedOptions } from "@keplr-wallet/background";
+import type { ChainInfoWithSuggestedOptions } from "@keplr-wallet/background";
 import {
   PROD_AMPLITUDE_API_KEY,
   DEV_AMPLITUDE_API_KEY,
@@ -11,11 +10,11 @@ import {
 export const EthereumEndpoint =
   "https://mainnet.infura.io/v3/eeb00e81cdb2410098d5a270eff9b341";
 
-export const EmbedChainInfos: (
-  | ChainInfo
-  | ModularChainInfo
-  | ChainInfoWithSuggestedOptions
-)[] = [
+type MobileEmbedChainInfo = ChainInfoWithSuggestedOptions & {
+  readonly txExplorer?: { readonly name: string; readonly txUrl: string };
+};
+
+export const EmbedChainInfos: MobileEmbedChainInfo[] = [
   {
     rpc: "https://rpc-fetchhub.fetch-ai.com",
     rest: "https://rest-fetchhub.fetch-ai.com",
@@ -129,6 +128,10 @@ export const EmbedChainInfos: (
     chainSymbolImageUrl:
       "https://raw.githubusercontent.com/cosmos/chain-registry/master/cosmoshub/images/atom.png",
     updateFromRepoDisabled: true,
+    txExplorer: {
+      name: "Mintscan",
+      txUrl: "https://www.mintscan.io/cosmos/txs/{txHash}",
+    },
   },
   {
     rpc: "https://osmosis-rpc.publicnode.com:443",
@@ -193,6 +196,10 @@ export const EmbedChainInfos: (
     chainSymbolImageUrl:
       "https://raw.githubusercontent.com/cosmos/chain-registry/master/osmosis/images/osmo.png",
     updateFromRepoDisabled: true,
+    txExplorer: {
+      name: "Mintscan",
+      txUrl: "https://www.mintscan.io/osmosis/txs/{txHash}",
+    },
   },
   {
     rpc: "https://rpc.osmotest5.osmosis.zone",
@@ -1554,6 +1561,10 @@ export const EmbedChainInfos: (
     chainSymbolImageUrl:
       "https://raw.githubusercontent.com/cosmos/chain-registry/master/juno/images/juno.png",
     updateFromRepoDisabled: true,
+    txExplorer: {
+      name: "Mintscan",
+      txUrl: "https://www.mintscan.io/juno/txs/{txHash}",
+    },
   },
   {
     rpc: "https://stargaze-rpc.publicnode.com:443",
@@ -1605,6 +1616,10 @@ export const EmbedChainInfos: (
     chainSymbolImageUrl:
       "https://raw.githubusercontent.com/cosmos/chain-registry/master/stargaze/images/stars.png",
     updateFromRepoDisabled: true,
+    txExplorer: {
+      name: "Mintscan",
+      txUrl: "https://www.mintscan.io/stargaze/txs/{txHash}",
+    },
   },
   {
     rpc: "https://rpc-axelar.keplr.app",
@@ -2732,54 +2747,208 @@ export const EmbedChainInfos: (
     chainSymbolImageUrl: require("./assets/image/icon/dorado.png"),
     updateFromRepoDisabled: true,
   },
-  // {
-  //   rpc: "https://rpc-gemini.fetch.ai",
-  //   rest: "https://rest-gemini.fetch.ai",
-  //   chainId: "gemini-1",
-  //   chainName: "Gemini Testnet",
-  //   hideInUI: false,
-  //   stakeCurrency: {
-  //     coinDenom: "TESTFET",
-  //     coinMinimalDenom: "atestfet",
-  //     coinDecimals: 18,
-  //     coinGeckoId: "fetch-ai",
-  //   },
-  //   bip44: {
-  //     coinType: 118,
-  //   },
-  //   bech32Config: Bech32Address.defaultBech32Config("fetch"),
-  //   isTestnet: true,
-  //   currencies: [
-  //     {
-  //       coinDenom: "TESTFET",
-  //       coinMinimalDenom: "atestfet",
-  //       coinDecimals: 18,
-  //       coinGeckoId: "fetch-ai",
-  //     },
-  //     {
-  //       coinDenom: "MOBX",
-  //       coinMinimalDenom: "nanomobx",
-  //       coinDecimals: 9,
-  //     },
-  //   ],
-  //   feeCurrencies: [
-  //     {
-  //       coinDenom: "TESTFET",
-  //       coinMinimalDenom: "atestfet",
-  //       coinDecimals: 18,
-  //       coinGeckoId: "fetch-ai",
-  //       gasPriceStep: {
-  //         low: 0,
-  //         average: 5000000000,
-  //         high: 6250000000,
-  //       },
-  //     },
-  //   ],
-  //   features: ["cosmwasm"],
-  //   walletUrlForStaking: "https://browse-dorado.fetch.ai/validators",
-  //   govUrl: "https://explore-dorado.fetch.ai/proposals/",
-  //   updateFromRepoDisabled: true,
-  // },
+  {
+    rpc: "https://rpc-mars.keplr.app",
+    rest: "https://lcd-mars.keplr.app",
+    chainId: "mars-1",
+    chainName: "Mars Hub",
+    hideInUI: true,
+    stakeCurrency: {
+      coinDenom: "MARS",
+      coinMinimalDenom: "umars",
+      coinDecimals: 6,
+    },
+    walletUrl:
+      process.env["NODE_ENV"] === "production"
+        ? "https://wallet.keplr.app/chains/mars"
+        : "http://localhost:8080/chains/mars",
+    walletUrlForStaking:
+      process.env["NODE_ENV"] === "production"
+        ? "https://wallet.keplr.app/chains/mars"
+        : "http://localhost:8080/chains/mars",
+    bip44: {
+      coinType: 118,
+    },
+    alternativeBIP44s: [
+      {
+        coinType: 330,
+      },
+    ],
+    bech32Config: Bech32Address.defaultBech32Config("mars"),
+    currencies: [
+      {
+        coinDenom: "MARS",
+        coinMinimalDenom: "umars",
+        coinDecimals: 6,
+      },
+    ],
+    feeCurrencies: [
+      {
+        coinDenom: "MARS",
+        coinMinimalDenom: "umars",
+        coinDecimals: 6,
+        gasPriceStep: {
+          low: 0,
+          average: 0,
+          high: 0.01,
+        },
+      },
+    ],
+    features: [],
+  },
+  {
+    rpc: "https://rpc-iov.keplr.app",
+    rest: "https://lcd-iov.keplr.app",
+    chainId: "iov-mainnet-ibc",
+    chainName: "Starname",
+    hideInUI: true,
+    stakeCurrency: {
+      coinDenom: "IOV",
+      coinMinimalDenom: "uiov",
+      coinDecimals: 6,
+      coinGeckoId: "starname",
+      coinImageUrl: "https://dhj8dql1kzq2v.cloudfront.net/white/starname.png",
+    },
+    walletUrl:
+      process.env["NODE_ENV"] === "production"
+        ? "https://wallet.keplr.app/chains/starname"
+        : "http://localhost:8080/chains/starname",
+    walletUrlForStaking:
+      process.env["NODE_ENV"] === "production"
+        ? "https://wallet.keplr.app/chains/starname"
+        : "http://localhost:8080/chains/starname",
+    bip44: {
+      coinType: 234,
+    },
+    bech32Config: Bech32Address.defaultBech32Config("star"),
+    currencies: [
+      {
+        coinDenom: "IOV",
+        coinMinimalDenom: "uiov",
+        coinDecimals: 6,
+        coinGeckoId: "starname",
+        coinImageUrl: "https://dhj8dql1kzq2v.cloudfront.net/white/starname.png",
+      },
+    ],
+    feeCurrencies: [
+      {
+        coinDenom: "IOV",
+        coinMinimalDenom: "uiov",
+        coinDecimals: 6,
+        coinGeckoId: "starname",
+        coinImageUrl: "https://dhj8dql1kzq2v.cloudfront.net/white/starname.png",
+        gasPriceStep: {
+          low: 1,
+          average: 2,
+          high: 3,
+        },
+      },
+    ],
+    chainSymbolImageUrl:
+      "https://dhj8dql1kzq2v.cloudfront.net/white/starname.png",
+    features: ["ibc-transfer"],
+  },
+  {
+    rpc: "https://rpc-evmos.keplr.app",
+    rest: "https://lcd-evmos.keplr.app",
+    chainId: "evmos_9001-2",
+    chainName: "Evmos",
+    stakeCurrency: {
+      coinDenom: "EVMOS",
+      coinMinimalDenom: "aevmos",
+      coinDecimals: 18,
+      coinGeckoId: "evmos",
+      coinImageUrl:
+        "https://raw.githubusercontent.com/cosmos/chain-registry/master/evmos/images/evmos.png",
+    },
+    walletUrl:
+      process.env["NODE_ENV"] === "production"
+        ? "https://wallet.keplr.app/chains/evmos"
+        : "http://localhost:8080/chains/evmos",
+    walletUrlForStaking:
+      process.env["NODE_ENV"] === "production"
+        ? "https://wallet.keplr.app/chains/evmos"
+        : "http://localhost:8080/chains/evmos",
+    bip44: {
+      coinType: 60,
+    },
+    bech32Config: Bech32Address.defaultBech32Config("evmos"),
+    currencies: [
+      {
+        coinDenom: "EVMOS",
+        coinMinimalDenom: "aevmos",
+        coinDecimals: 18,
+        coinGeckoId: "evmos",
+        coinImageUrl:
+          "https://raw.githubusercontent.com/cosmos/chain-registry/master/evmos/images/evmos.png",
+      },
+    ],
+    feeCurrencies: [
+      {
+        coinDenom: "EVMOS",
+        coinMinimalDenom: "aevmos",
+        coinDecimals: 18,
+        coinGeckoId: "evmos",
+        coinImageUrl:
+          "https://raw.githubusercontent.com/cosmos/chain-registry/master/evmos/images/evmos.png",
+        gasPriceStep: {
+          low: 25000000000,
+          average: 25000000000,
+          high: 40000000000,
+        },
+      },
+    ],
+    chainSymbolImageUrl:
+      "https://raw.githubusercontent.com/cosmos/chain-registry/master/evmos/images/evmos.png",
+    features: ["ibc-transfer", "ibc-go", "eth-address-gen", "eth-key-sign"],
+  },
+  {
+    rpc: "https://rpc-gemini.fetch.ai",
+    rest: "https://rest-gemini.fetch.ai",
+    chainId: "gemini-1",
+    chainName: "Gemini Testnet",
+    isTestnet: true,
+    hideInUI: true,
+    stakeCurrency: {
+      coinDenom: "TESTFET",
+      coinMinimalDenom: "atestfet",
+      coinDecimals: 18,
+      coinGeckoId: "fetch-ai",
+    },
+    bip44: {
+      coinType: 118,
+    },
+    bech32Config: Bech32Address.defaultBech32Config("fetch"),
+    currencies: [
+      {
+        coinDenom: "TESTFET",
+        coinMinimalDenom: "atestfet",
+        coinDecimals: 18,
+        coinGeckoId: "fetch-ai",
+      },
+      {
+        coinDenom: "MOBX",
+        coinMinimalDenom: "nanomobx",
+        coinDecimals: 9,
+      },
+    ],
+    feeCurrencies: [
+      {
+        coinDenom: "TESTFET",
+        coinMinimalDenom: "atestfet",
+        coinDecimals: 18,
+        coinGeckoId: "fetch-ai",
+        gasPriceStep: {
+          low: 0,
+          average: 5000000000,
+          high: 6250000000,
+        },
+      },
+    ],
+    features: ["cosmwasm"],
+    walletUrlForStaking: "https://browse-dorado.fetch.ai/validators",
+    govUrl: "https://explore-dorado.fetch.ai/proposals/",
+  },
   // {
   //   rpc: "https://rpc-eridanus-1.fetch.ai",
   //   rest: "https://rest-eridanus-1.fetch.ai",

@@ -1,5 +1,6 @@
 import React, { ReactElement, useState } from "react";
 import {
+  TextStyle,
   Platform,
   StyleSheet,
   Text,
@@ -52,12 +53,10 @@ export const InputCardView = React.forwardRef<TextInput, InputCardViewProps>(
       <View style={containerStyle}>
         {label && (
           <Text
-            style={
-              [
-                style.flatten(["color-gray-400", "margin-y-12", "body3"]),
-                labelStyle,
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten(["color-gray-400", "margin-y-12", "body3"]),
+              labelStyle,
+            ])}
           >
             {label}
           </Text>
@@ -65,29 +64,27 @@ export const InputCardView = React.forwardRef<TextInput, InputCardViewProps>(
         <BlurBackground
           borderRadius={12}
           blurIntensity={16}
-          containerStyle={
-            [
-              style.flatten(
-                [
-                  "padding-x-18",
-                  "padding-y-12",
-                  "flex-row",
-                  "border-width-1",
-                  "border-color-gray-100",
-                ],
-                [
-                  // The order is important.
-                  // The border color has different priority according to state.
-                  // The more in front, the lower the priority.
-                  isFocused && "border-color-sky-focus",
-                  error ? "border-color-red-250" : undefined,
-                  !(props.editable ?? true) && "background-color-gray-50",
-                ]
-              ),
-              inputContainerStyle,
-              // { paddingVertical: 9 },
-            ] as ViewStyle
-          }
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten(
+              [
+                "padding-x-18",
+                "padding-y-12",
+                "flex-row",
+                "border-width-1",
+                "border-color-gray-100",
+              ],
+              [
+                // The order is important.
+                // The border color has different priority according to state.
+                // The more in front, the lower the priority.
+                isFocused && "border-color-sky-focus",
+                error ? "border-color-red-250" : undefined,
+                !(props.editable ?? true) && "background-color-gray-50",
+              ]
+            ),
+            inputContainerStyle,
+            // { paddingVertical: 9 },
+          ])}
         >
           <View style={style.flatten(["flex-3"]) as ViewStyle}>
             <TextInput
@@ -105,25 +102,23 @@ export const InputCardView = React.forwardRef<TextInput, InputCardViewProps>(
                   onChangeText(removeEmojis(text));
                 }
               }}
-              style={
-                [
-                  style.flatten([
-                    "body3",
-                    "color-dark",
-                    "padding-0",
-                    "justify-center",
-                  ]),
-                  inputStyle,
-                  Platform.select({
-                    ios: {},
-                    android: {
-                      // On android, the text input's height does not equals to the line height by strange.
-                      // To fix this problem, set the height explicitly.
-                      height: 19,
-                    },
-                  }),
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<ViewStyle>([
+                style.flatten([
+                  "body3",
+                  "color-dark",
+                  "padding-0",
+                  "justify-center",
+                ]),
+                inputStyle,
+                Platform.select({
+                  ios: {},
+                  android: {
+                    // On android, the text input's height does not equals to the line height by strange.
+                    // To fix this problem, set the height explicitly.
+                    height: 19,
+                  },
+                }),
+              ])}
               returnKeyType="done"
               onFocus={(e) => {
                 setIsFocused(true);

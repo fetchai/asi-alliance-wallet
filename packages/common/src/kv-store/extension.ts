@@ -34,6 +34,17 @@ export class ExtensionKVStore extends BaseKVStore implements MultiGet {
     super(ExtensionKVStore.KVStoreProvider, prefix);
   }
 
+  async remove(key: string): Promise<void> {
+    await browser.storage.local.remove(`${this.prefix()}/${key}`);
+  }
+
+  async listKeys(): Promise<string[]> {
+    const prefix = `${this.prefix()}/`;
+    return Object.keys(await browser.storage.local.get())
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length));
+  }
+
   async multiGet(keys: string[]): Promise<{ [key: string]: any }> {
     // Remove duplications
     keys = Array.from(new Set(keys));

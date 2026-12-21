@@ -390,6 +390,9 @@ export const WalletDetailsView = observer(
                         maxCharacters={16}
                         lineBreakBeforePrefix={false}
                         tooltipAddress={accountInfo.bech32Address}
+                        childrenClassName={
+                          style["wallet-address-tooltip-trigger"]
+                        }
                         childrenStyle={{ opacity: 1 }}
                       >
                         <span style={{ display: "flex" }}>
@@ -433,6 +436,7 @@ export const WalletDetailsView = observer(
                     isRaw={true}
                     placement="bottom-end"
                     tooltipAddress={accountInfo.ethereumHexAddress}
+                    childrenClassName={style["wallet-address-tooltip-trigger"]}
                     childrenStyle={{ opacity: 1 }}
                   >
                     <span style={{ display: "flex" }}>

@@ -1,5 +1,6 @@
+import type { DimensionValue } from "react-native";
 export type StyleBuilderMarginAllDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `margin-${string & K}`]: {
     // There is "margin" prop on the styling,
@@ -7,65 +8,65 @@ export type StyleBuilderMarginAllDefinitions<
     // in this case, "flatten" makes {margin:0}, {marginBottom:4}, {margin:2} as {margin:2, marginBottom:4}
     // so the result style has the margin bottom.
     // To prevent this problem, just use all margin props to set the margin.
-    marginTop: string | number;
-    marginBottom: string | number;
-    marginLeft: string | number;
-    marginRight: string | number;
+    marginTop: DimensionValue;
+    marginBottom: DimensionValue;
+    marginLeft: DimensionValue;
+    marginRight: DimensionValue;
   };
 };
 
 export type StyleBuilderMarginLeftDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `margin-left-${string & K}`]: {
-    marginLeft: string | number;
+    marginLeft: DimensionValue;
   };
 };
 
 export type StyleBuilderMarginRightDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `margin-right-${string & K}`]: {
-    marginRight: string | number;
+    marginRight: DimensionValue;
   };
 };
 
 export type StyleBuilderMarginTopDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `margin-top-${string & K}`]: {
-    marginTop: string | number;
+    marginTop: DimensionValue;
   };
 };
 
 export type StyleBuilderMarginBottomDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `margin-bottom-${string & K}`]: {
-    marginBottom: string | number;
+    marginBottom: DimensionValue;
   };
 };
 
 export type StyleBuilderMarginXDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `margin-x-${string & K}`]: {
-    marginLeft: string | number;
-    marginRight: string | number;
+    marginLeft: DimensionValue;
+    marginRight: DimensionValue;
   };
 };
 
 export type StyleBuilderMarginYDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = {
   [K in keyof Sizes as `margin-y-${string & K}`]: {
-    marginTop: string | number;
-    marginBottom: string | number;
+    marginTop: DimensionValue;
+    marginBottom: DimensionValue;
   };
 };
 
 export type StyleBuilderMarginDefinitions<
-  Sizes extends Record<string, string | number>
+  Sizes extends Record<string, DimensionValue>
 > = StyleBuilderMarginAllDefinitions<Sizes> &
   StyleBuilderMarginLeftDefinitions<Sizes> &
   StyleBuilderMarginRightDefinitions<Sizes> &

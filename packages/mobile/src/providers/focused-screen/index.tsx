@@ -11,7 +11,9 @@ export const FocusedScreenContext = React.createContext<FocusedScreen | null>(
   null
 );
 
-export const FocusedScreenProvider: FunctionComponent = ({ children }) => {
+export const FocusedScreenProvider: FunctionComponent<
+  React.PropsWithChildren
+> = ({ children }) => {
   const [current, setCurrent] = useState<
     { name: string; key: string } | undefined
   >();

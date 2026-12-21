@@ -1,5 +1,12 @@
 import React, { FunctionComponent } from "react";
-import { View, Text, ViewStyle, ActivityIndicator } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  View,
+  Text,
+  ViewStyle,
+  ActivityIndicator,
+} from "react-native";
 import { BlurBackground } from "../blur-background/blur-background";
 import { useStyle } from "styles/index";
 
@@ -42,28 +49,24 @@ export const TxnStatus: FunctionComponent<{
     <BlurBackground
       borderRadius={12}
       blurIntensity={16}
-      containerStyle={
-        [
-          style.flatten([
-            "flex-row",
-            "items-center",
-            "padding-x-18",
-            "padding-y-12",
-            "border-width-1",
-            "border-color-gray-100",
-            "background-color-gray-5",
-          ]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten([
+          "flex-row",
+          "items-center",
+          "padding-x-18",
+          "padding-y-12",
+          "border-width-1",
+          "border-color-gray-100",
+          "background-color-gray-5",
+        ]),
+        containerStyle,
+      ])}
     >
       <Text
-        style={
-          [
-            style.flatten(["color-dark", "body3"]),
-            { lineHeight: 16 },
-          ] as ViewStyle
-        }
+        style={StyleSheet.flatten<TextStyle>([
+          style.flatten(["color-dark", "body3"]),
+          { lineHeight: 16 },
+        ])}
       >
         {`${txnType} in progress`}
       </Text>

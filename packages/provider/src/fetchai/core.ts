@@ -8,7 +8,6 @@ import {
   DirectSignResponse,
   OfflineDirectSigner,
   EthSignType,
-  Key,
   ChainInfo,
 } from "@keplr-wallet/types";
 import { Bech32Address } from "@keplr-wallet/cosmos";
@@ -24,8 +23,7 @@ import {
   GetChainInfosWithCoreTypesMsg,
   LockKeyRingMsg,
   GetKeyRingStatusOnlyMsg,
-  GetCosmosKeysForEachVaultSettledMsg,
-  GetKeyRingStatusMsg,
+  ListCosmosAccountsMsg,
 } from "../types/msgs";
 import deepmerge from "deepmerge";
 
@@ -93,7 +91,8 @@ export class FetchWalletApi implements WalletApi {
   }
 
   async restoreWallet(): Promise<WalletStatus> {
-    // Keyring loads at background init; no separate restore step remains.
+    // The keyring is loaded during background init, so a restore request only
+    // reports the current status.
     return this.status();
   }
 
@@ -139,21 +138,27 @@ export class FetchAccount implements AccountsApi {
       return [];
     }
 
-    const keyInfos = await this.requester.sendMessage(
+    const response = await this.requester.sendMessage(
       BACKGROUND_PORT,
-      new GetKeyRingStatusMsg()
+      new ListCosmosAccountsMsg(chainId)
     );
-    const vaultIds = keyInfos.keyInfos.map((keyInfo: any) => keyInfo.id);
-    const accountsResponse: any = await this.requester.sendMessage(
-      BACKGROUND_PORT,
-      new GetCosmosKeysForEachVaultSettledMsg(chainId, vaultIds)
-    );
-    const accounts: Key[] = accountsResponse.map((item: any) => item.value);
-    const accountsTransformed = accounts.map((item) => ({
-      ...item,
-      EVMAddress: item.ethereumHexAddress,
-    }));
-    return accountsTransformed;
+    if (!Array.isArray(response))
+      throw new Error("Invalid account list response");
+    const accounts: Account[] = [];
+    for (const row of response) {
+      // A rejected or malformed row must never be dereferenced as a Key.
+      if (!row || row.status !== "fulfilled" || !row.value) continue;
+      const key = row.value;
+      if (
+        typeof row.vaultId !== "string" ||
+        key.vaultId !== row.vaultId ||
+        typeof key.bech32Address !== "string" ||
+        typeof key.ethereumHexAddress !== "string"
+      )
+        continue;
+      accounts.push({ ...key, EVMAddress: key.ethereumHexAddress });
+    }
+    return accounts;
   }
 
   async getAccount(address: string): Promise<Account | null> {

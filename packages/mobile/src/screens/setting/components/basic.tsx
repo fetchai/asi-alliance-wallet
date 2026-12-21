@@ -101,12 +101,10 @@ export const SettingItem: FunctionComponent<{
     <BlurBackground
       borderRadius={12}
       backgroundBlur={false}
-      containerStyle={
-        [
-          style.flatten(["margin-y-2", "background-color-gray-5"]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["margin-y-2", "background-color-gray-5"]),
+        containerStyle,
+      ])}
     >
       {onPress ? (
         <RectButton

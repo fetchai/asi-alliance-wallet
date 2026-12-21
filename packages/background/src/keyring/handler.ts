@@ -16,6 +16,7 @@ import {
   NewLedgerKeyMsg,
   NewPrivateKeyKeyMsg,
   AppendLedgerKeyAppMsg,
+  InitializeEthereumLedgerKeyMsg,
   AppendLedgerExtendedKeysMsg,
   NewMnemonicKeyMsg,
   SelectKeyRingMsg,
@@ -32,113 +33,221 @@ import {
   ExportKeyRingVaultsMsg,
   SearchKeyRingsMsg,
   SwitchAccountMsg,
+  DecideAccountSwitchMsg,
+  GetAccountSwitchStateMsg,
+  EnsureCompatibleAccountNetworkMsg,
 } from "./messages";
-import { KeyRingService } from "./service";
+import {
+  KeyRingService,
+  KeyRingIdentityPublicationAfterCommitError,
+} from "./service";
+import {
+  VaultOperationRevokedAfterCommitError,
+  VaultRemovalCallbacksAfterCommitError,
+} from "../vault";
+import { KEYRING_COMMITTED_ERROR_MODULE } from "./types";
+import type { LedgerService } from "../ledger";
 
-export const getHandler: (service: KeyRingService) => Handler = (
-  service: KeyRingService
-) => {
-  return (env: Env, msg: Message<unknown>) => {
-    switch (msg.constructor) {
-      case GetIsLockedMsg:
-        return handleGetIsLockedMsg(service)(env, msg as GetIsLockedMsg);
-      case GetKeyRingStatusMsg:
-        return handleGetKeyRingStatusMsg(service)(
-          env,
-          msg as GetKeyRingStatusMsg
+export const getHandler: (
+  service: KeyRingService,
+  ledgerService?: LedgerService
+) => Handler = (service, ledgerService) => {
+  return async (env: Env, msg: Message<unknown>) => {
+    try {
+      switch (msg.constructor) {
+        case GetIsLockedMsg:
+          return await handleGetIsLockedMsg(service)(
+            env,
+            msg as GetIsLockedMsg
+          );
+        case GetKeyRingStatusMsg:
+          return await handleGetKeyRingStatusMsg(service)(
+            env,
+            msg as GetKeyRingStatusMsg
+          );
+        case GetKeyRingStatusOnlyMsg:
+          return await handleGetKeyRingStatusOnlyMsg(service)(
+            env,
+            msg as GetKeyRingStatusOnlyMsg
+          );
+        case SelectKeyRingMsg:
+          return await handleSelectKeyRingMsg(service)(
+            env,
+            msg as SelectKeyRingMsg
+          );
+        case LockKeyRingMsg:
+          return await handleLockKeyRingMsg(service)(
+            env,
+            msg as LockKeyRingMsg
+          );
+        case UnlockKeyRingMsg:
+          return await handleUnlockKeyRingMsg(service)(
+            env,
+            msg as UnlockKeyRingMsg
+          );
+        case FinalizeKeyCoinTypeMsg:
+          return await handleFinalizeKeyCoinTypeMsg(service)(
+            env,
+            msg as FinalizeKeyCoinTypeMsg
+          );
+        case EnsureCompatibleAccountNetworkMsg: {
+          const repair = msg as EnsureCompatibleAccountNetworkMsg;
+          return await service.ensureCompatibleAccountNetwork(
+            repair.vaultId,
+            repair.chainId,
+            repair.networkRevision
+          );
+        }
+        case GetAccountSwitchStateMsg: {
+          const query = msg as GetAccountSwitchStateMsg;
+          return await service.getAccountSwitchState(
+            query.interactionId,
+            query.operationId
+          );
+        }
+        case DecideAccountSwitchMsg: {
+          const decision = msg as DecideAccountSwitchMsg;
+          return await service.decideAccountSwitch(
+            decision.interactionId,
+            decision.operationId,
+            decision.approve
+          );
+        }
+        case SwitchAccountMsg:
+          return await handleSwitchAccountMsg(service)(
+            env,
+            msg as SwitchAccountMsg
+          );
+        case NewMnemonicKeyMsg:
+          return await handleNewMnemonicKeyMsg(service)(
+            env,
+            msg as NewMnemonicKeyMsg
+          );
+        case NewLedgerKeyMsg:
+          return await handleNewLedgerKeyMsg(service)(
+            env,
+            msg as NewLedgerKeyMsg
+          );
+        case NewKeystoneKeyMsg:
+          return await handleNewKeystoneKeyMsg(service)(
+            env,
+            msg as NewKeystoneKeyMsg
+          );
+        case NewPrivateKeyKeyMsg:
+          return await handleNewPrivateKeyKeyMsg(service)(
+            env,
+            msg as NewPrivateKeyKeyMsg
+          );
+        case InitializeEthereumLedgerKeyMsg: {
+          if (!env.isInternalMsg || !ledgerService)
+            throw new Error("Internal Ethereum Ledger initialization required");
+          const { vaultId, selection } = msg as InitializeEthereumLedgerKeyMsg;
+          return await service.initializeEthereumLedgerKey(
+            env,
+            vaultId,
+            selection,
+            ledgerService
+          );
+        }
+        case AppendLedgerKeyAppMsg:
+          return await handleAppendLedgerKeyAppMsg(service)(
+            env,
+            msg as AppendLedgerKeyAppMsg
+          );
+        case AppendLedgerExtendedKeysMsg:
+          return await handleAppendLedgerExtendedKeysMsg(service)(
+            env,
+            msg as AppendLedgerExtendedKeysMsg
+          );
+        case ChangeKeyRingNameMsg:
+          return await handleChangeKeyRingNameMsg(service)(
+            env,
+            msg as ChangeKeyRingNameMsg
+          );
+        case DeleteKeyRingMsg:
+          return await handleDeleteKeyRingMsg(service)(
+            env,
+            msg as DeleteKeyRingMsg
+          );
+        case ShowSensitiveKeyRingDataMsg:
+          return await handleShowSensitiveKeyRingDataMsg(service)(
+            env,
+            msg as ShowSensitiveKeyRingDataMsg
+          );
+        case ChangeUserPasswordMsg:
+          return await handleChangeUserPasswordMsg(service)(
+            env,
+            msg as ChangeUserPasswordMsg
+          );
+        case ChangeKeyRingNameInteractiveMsg:
+          return await handleChangeKeyRingNameInteractiveMsg(service)(
+            env,
+            msg as ChangeKeyRingNameInteractiveMsg
+          );
+        case ExportKeyRingDataMsg:
+          return await handleExportKeyRingDatasMsg(service)(
+            env,
+            msg as ExportKeyRingDataMsg
+          );
+        case CheckLegacyKeyRingPasswordMsg:
+          return await handleCheckLegacyKeyRingPasswordMsg(service)(
+            env,
+            msg as CheckLegacyKeyRingPasswordMsg
+          );
+        case GetLegacyKeyRingInfosMsg:
+          return await handleGetLegacyKeyRingInfosMsg(service)(
+            env,
+            msg as GetLegacyKeyRingInfosMsg
+          );
+        case ShowSensitiveLegacyKeyRingDataMsg:
+          return await handleShowSensitiveLegacyKeyRingDataMsg(service)(
+            env,
+            msg as ShowSensitiveLegacyKeyRingDataMsg
+          );
+        case CheckPasswordMsg:
+          return await handleCheckPasswordMsg(service)(
+            env,
+            msg as CheckPasswordMsg
+          );
+        case ExportKeyRingVaultsMsg:
+          return await handleExportKeyRingVaultsMsg(service)(
+            env,
+            msg as ExportKeyRingVaultsMsg
+          );
+        case SearchKeyRingsMsg:
+          return await handleSearchKeyRingsMsg(service)(
+            env,
+            msg as SearchKeyRingsMsg
+          );
+        default:
+          throw new KeplrError("keyring", 221, "Unknown msg type");
+      }
+    } catch (error) {
+      const identityCommand = [
+        SelectKeyRingMsg,
+        UnlockKeyRingMsg,
+        NewMnemonicKeyMsg,
+        NewPrivateKeyKeyMsg,
+        NewLedgerKeyMsg,
+        InitializeEthereumLedgerKeyMsg,
+        NewKeystoneKeyMsg,
+        DeleteKeyRingMsg,
+      ].some((type) => msg.constructor === type);
+      if (
+        identityCommand &&
+        env.isInternalMsg &&
+        (error instanceof VaultOperationRevokedAfterCommitError ||
+          error instanceof VaultRemovalCallbacksAfterCommitError ||
+          error instanceof KeyRingIdentityPublicationAfterCommitError)
+      ) {
+        // Existing router envelope preserves module/code. Never send callback causes or secrets.
+        throw new KeplrError(
+          KEYRING_COMMITTED_ERROR_MODULE,
+          error.generation,
+          "Wallet state committed; refresh before another operation"
         );
-      case GetKeyRingStatusOnlyMsg:
-        return handleGetKeyRingStatusOnlyMsg(service)(
-          env,
-          msg as GetKeyRingStatusOnlyMsg
-        );
-      case SelectKeyRingMsg:
-        return handleSelectKeyRingMsg(service)(env, msg as SelectKeyRingMsg);
-      case LockKeyRingMsg:
-        return handleLockKeyRingMsg(service)(env, msg as LockKeyRingMsg);
-      case UnlockKeyRingMsg:
-        return handleUnlockKeyRingMsg(service)(env, msg as UnlockKeyRingMsg);
-      case FinalizeKeyCoinTypeMsg:
-        return handleFinalizeKeyCoinTypeMsg(service)(
-          env,
-          msg as FinalizeKeyCoinTypeMsg
-        );
-      case SwitchAccountMsg:
-        return handleSwitchAccountMsg(service)(env, msg as SwitchAccountMsg);
-      case NewMnemonicKeyMsg:
-        return handleNewMnemonicKeyMsg(service)(env, msg as NewMnemonicKeyMsg);
-      case NewLedgerKeyMsg:
-        return handleNewLedgerKeyMsg(service)(env, msg as NewLedgerKeyMsg);
-      case NewKeystoneKeyMsg:
-        return handleNewKeystoneKeyMsg(service)(env, msg as NewKeystoneKeyMsg);
-      case NewPrivateKeyKeyMsg:
-        return handleNewPrivateKeyKeyMsg(service)(
-          env,
-          msg as NewPrivateKeyKeyMsg
-        );
-      case AppendLedgerKeyAppMsg:
-        return handleAppendLedgerKeyAppMsg(service)(
-          env,
-          msg as AppendLedgerKeyAppMsg
-        );
-      case AppendLedgerExtendedKeysMsg:
-        return handleAppendLedgerExtendedKeysMsg(service)(
-          env,
-          msg as AppendLedgerExtendedKeysMsg
-        );
-      case ChangeKeyRingNameMsg:
-        return handleChangeKeyRingNameMsg(service)(
-          env,
-          msg as ChangeKeyRingNameMsg
-        );
-      case DeleteKeyRingMsg:
-        return handleDeleteKeyRingMsg(service)(env, msg as DeleteKeyRingMsg);
-      case ShowSensitiveKeyRingDataMsg:
-        return handleShowSensitiveKeyRingDataMsg(service)(
-          env,
-          msg as ShowSensitiveKeyRingDataMsg
-        );
-      case ChangeUserPasswordMsg:
-        return handleChangeUserPasswordMsg(service)(
-          env,
-          msg as ChangeUserPasswordMsg
-        );
-      case ChangeKeyRingNameInteractiveMsg:
-        return handleChangeKeyRingNameInteractiveMsg(service)(
-          env,
-          msg as ChangeKeyRingNameInteractiveMsg
-        );
-      case ExportKeyRingDataMsg:
-        return handleExportKeyRingDatasMsg(service)(
-          env,
-          msg as ExportKeyRingDataMsg
-        );
-      case CheckLegacyKeyRingPasswordMsg:
-        return handleCheckLegacyKeyRingPasswordMsg(service)(
-          env,
-          msg as CheckLegacyKeyRingPasswordMsg
-        );
-      case GetLegacyKeyRingInfosMsg:
-        return handleGetLegacyKeyRingInfosMsg(service)(
-          env,
-          msg as GetLegacyKeyRingInfosMsg
-        );
-      case ShowSensitiveLegacyKeyRingDataMsg:
-        return handleShowSensitiveLegacyKeyRingDataMsg(service)(
-          env,
-          msg as ShowSensitiveLegacyKeyRingDataMsg
-        );
-      case CheckPasswordMsg:
-        return handleCheckPasswordMsg(service)(env, msg as CheckPasswordMsg);
-      case ExportKeyRingVaultsMsg:
-        return handleExportKeyRingVaultsMsg(service)(
-          env,
-          msg as ExportKeyRingVaultsMsg
-        );
-      case SearchKeyRingsMsg:
-        return handleSearchKeyRingsMsg(service)(env, msg as SearchKeyRingsMsg);
-      default:
-        throw new KeplrError("keyring", 221, "Unknown msg type");
+      }
+      throw error;
     }
   };
 };
@@ -162,7 +271,8 @@ const handleGetIsLockedMsg: (
 const handleGetKeyRingStatusMsg: (
   service: KeyRingService
 ) => InternalHandler<GetKeyRingStatusMsg> = (service) => {
-  return () => {
+  return (env) => {
+    if (!env.isInternalMsg) throw new Error("Internal wallet status required");
     return {
       status: service.keyRingStatus,
       keyInfos: service.getKeyInfos(),
@@ -185,8 +295,8 @@ const handleGetKeyRingStatusOnlyMsg: (
 const handleSelectKeyRingMsg: (
   service: KeyRingService
 ) => InternalHandler<SelectKeyRingMsg> = (service) => {
-  return (_, msg) => {
-    service.selectKeyRing(msg.vaultId);
+  return async (_, msg) => {
+    await service.selectKeyRing(msg.vaultId);
     return {
       status: service.keyRingStatus,
       keyInfos: service.getKeyInfos(),
@@ -197,8 +307,8 @@ const handleSelectKeyRingMsg: (
 const handleLockKeyRingMsg: (
   service: KeyRingService
 ) => InternalHandler<LockKeyRingMsg> = (service) => {
-  return () => {
-    service.lockKeyRing();
+  return async () => {
+    await service.lockKeyRing();
     return {
       status: service.keyRingStatus,
     };
@@ -220,8 +330,8 @@ const handleUnlockKeyRingMsg: (
 const handleFinalizeKeyCoinTypeMsg: (
   service: KeyRingService
 ) => InternalHandler<FinalizeKeyCoinTypeMsg> = (service) => {
-  return (_, msg) => {
-    service.finalizeKeyCoinType(msg.id, msg.chainId, msg.coinType);
+  return async (_, msg) => {
+    await service.finalizeKeyCoinType(msg.id, msg.chainId, msg.coinType);
     return {
       status: service.keyRingStatus,
       keyInfos: service.getKeyInfos(),
@@ -306,8 +416,8 @@ const handleNewPrivateKeyKeyMsg: (
 const handleAppendLedgerKeyAppMsg: (
   service: KeyRingService
 ) => InternalHandler<AppendLedgerKeyAppMsg> = (service) => {
-  return (_, msg) => {
-    service.appendLedgerKeyRing(msg.vaultId, msg.pubKey, msg.app);
+  return async (_, msg) => {
+    await service.appendLedgerKeyRing(msg.vaultId, msg.pubKey, msg.app);
     return {
       status: service.keyRingStatus,
       keyInfos: service.getKeyInfos(),
@@ -318,8 +428,8 @@ const handleAppendLedgerKeyAppMsg: (
 const handleAppendLedgerExtendedKeysMsg: (
   service: KeyRingService
 ) => InternalHandler<AppendLedgerExtendedKeysMsg> = (service) => {
-  return (_, msg) => {
-    service.appendLedgerExtendedKeyRings(
+  return async (_, msg) => {
+    await service.appendLedgerExtendedKeyRings(
       msg.vaultId,
       msg.extendedKeys,
       msg.app
@@ -333,8 +443,8 @@ const handleAppendLedgerExtendedKeysMsg: (
 const handleChangeKeyRingNameMsg: (
   service: KeyRingService
 ) => InternalHandler<ChangeKeyRingNameMsg> = (service) => {
-  return (_env, msg) => {
-    service.changeKeyRingName(msg.vaultId, msg.name, msg?.nameByChain);
+  return async (_env, msg) => {
+    await service.changeKeyRingName(msg.vaultId, msg.name, msg?.nameByChain);
     return {
       status: service.keyRingStatus,
       keyInfos: service.getKeyInfos(),

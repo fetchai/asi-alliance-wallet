@@ -10,7 +10,26 @@ import "./styles/button.css";
 import "./styles/item.css";
 import "./styles/modal.css";
 import { getFetchWalletFromWindow } from "./util/getWalletFromWindow";
-import { Account, NetworkConfig, WalletApi, WalletStatus } from "@fetchai/wallet-types";
+import { Account, NetworkConfig, NativeCurrency, WalletApi, WalletStatus } from "@fetchai/wallet-types";
+
+type PublicNetwork = NonNullable<Awaited<ReturnType<WalletApi["networks"]["getNetwork"]>>>;
+const supportsCosmosTransfer = (network: PublicNetwork | undefined) =>
+  !!network && !network.features?.includes("cardano") && !network.features?.includes("evm") && !network.chainId.startsWith("eip155:");
+
+// Existing Cosmos transaction helpers consume the legacy config shape. Adapt
+// only at that boundary; account/network reads use the public response itself.
+function cosmosTransactionNetwork(network: PublicNetwork): NetworkConfig {
+  if (!supportsCosmosTransfer(network)) throw new Error("This example sends Cosmos transfers only");
+  const native = (currency: PublicNetwork["stakeCurrency"]): NativeCurrency => ({
+    type: "native", denom: currency.coinMinimalDenom, display: currency.coinDenom,
+    name: currency.coinDenom, decimals: currency.coinDecimals,
+    denomUnits: [{ name: currency.coinMinimalDenom, exponent: 0 }, { name: currency.coinDenom, exponent: currency.coinDecimals }],
+  });
+  return { chainId: network.chainId, chainName: network.chainName, networkType: "cosmos",
+    rpcUrl: network.rpc, restUrl: network.rest, bip44s: [network.bip44], bech32Config: network.bech32Config,
+    currencies: [native(network.stakeCurrency)], stakeCurrency: native(network.stakeCurrency),
+    feeCurrencies: network.feeCurrencies.map(native), features: network.features };
+}
 
 function App() {
   const [balance, setBalance] = React.useState<string>("");
@@ -19,7 +38,7 @@ function App() {
   const [wallet, setWallet] = React.useState<WalletApi>();
   const [status, setStatus] = React.useState<WalletStatus>(WalletStatus.NOTLOADED)
   const [account, setAccount] = React.useState<Account>();
-  const [network, setNetwork] = React.useState<NetworkConfig>();
+  const [network, setNetwork] = React.useState<PublicNetwork>();
   const [isAccountModalOpen, setIsAccountModalOpen] = React.useState(false);
   const [isNetworkModalOpen, setIsNetworkModalOpen] = React.useState(false);
   const [detailsLoading, setDetailsLoading] = React.useState(false);
@@ -98,12 +117,17 @@ function App() {
     }
 
     if (currentAccount && currentNetwork) {
-      const uri = `${currentNetwork.restUrl}/cosmos/bank/v1beta1/balances/${currentAccount.bech32Address}?pagination.limit=1000`;
+      if (!supportsCosmosTransfer(currentNetwork)) {
+        setBalance("Not available in this example");
+        setDetailsLoading(false);
+        return;
+      }
+      const uri = `${currentNetwork.rest}/cosmos/bank/v1beta1/balances/${currentAccount.bech32Address}?pagination.limit=1000`;
 
       const data = await api<Balances>(uri);
-      const decimal = currentNetwork.currencies[0].decimals
-      const minimalDenom = currentNetwork.currencies[0].denomUnits.find(d => d.exponent === 0)?.name ?? "";
-      const denom = currentNetwork.currencies[0].denomUnits.find(d => d.exponent === decimal)?.name ?? "";
+      const decimal = currentNetwork.stakeCurrency.coinDecimals
+      const minimalDenom = currentNetwork.stakeCurrency.coinMinimalDenom;
+      const denom = currentNetwork.stakeCurrency.coinDenom;
       const balance = data.balances.find(
         (balance) => balance.denom === minimalDenom
       );
@@ -120,9 +144,10 @@ function App() {
   };
 
   const sendBalance = async () => {
-    if (account && network && wallet) {
-      const decimal = network.currencies[0].decimals
-      const minimalDenom = network.currencies[0].denomUnits.find(d => d.exponent === 0)?.name ?? "";
+    if (account && network && wallet && supportsCosmosTransfer(network)) {
+      const transactionNetwork = cosmosTransactionNetwork(network);
+      const decimal = network.stakeCurrency.coinDecimals
+      const minimalDenom = network.stakeCurrency.coinMinimalDenom;
 
       const protoMsgs = {
         typeUrl: "/cosmos.bank.v1beta1.MsgSend",
@@ -144,7 +169,7 @@ function App() {
       try {
         setSendLoading(true);
         const gasUsed = await simulateMsgs(
-          network,
+          transactionNetwork,
           account.bech32Address,
           [protoMsgs],
           [{ denom: minimalDenom, amount: "236" }]
@@ -153,7 +178,7 @@ function App() {
         if (gasUsed) {
           await sendMsgs(
             wallet,
-            network,
+            transactionNetwork,
             account.bech32Address,
             [protoMsgs],
             {
@@ -257,7 +282,7 @@ function App() {
             />
           </div>
 
-          <button className="asi-button" onClick={sendBalance}>
+          <button className="asi-button" disabled={!supportsCosmosTransfer(network) || sendLoading} onClick={sendBalance}>
             {sendLoading ? "Sending, please wait..." : "Send"}
           </button>
         </div>
@@ -293,7 +318,7 @@ const NetworkSwitchModal: React.FC<{
   currentNetworkId: string;
 }> = ({ isOpen, onClose, currentNetworkId }) => {
   const [selectedNetwork, setSelectedNetwork] = React.useState<string>("");
-  const [networks, setNetworks] = React.useState<NetworkConfig[]>();
+  const [networks, setNetworks] = React.useState<PublicNetwork[]>();
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
 
   useEffect(() => {

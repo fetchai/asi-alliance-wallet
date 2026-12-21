@@ -2,7 +2,7 @@ import React, { FunctionComponent, useEffect, useRef, useState } from "react";
 import { RouteProp, useRoute } from "@react-navigation/native";
 import { RegisterConfig } from "@keplr-wallet/hooks";
 import { BIP44AdvancedButton, useBIP44Option } from "../bip44";
-import { FlatList, Text, View, ViewStyle } from "react-native";
+import { StyleSheet, FlatList, Text, View, ViewStyle } from "react-native";
 import { PageWithScrollView } from "components/page";
 import { Button } from "components/button";
 import { InputCardView } from "components/new/card-view/input-card";
@@ -241,7 +241,9 @@ export const RecoverMnemonicScreen: FunctionComponent = () => {
             "color-gray-300",
           ]) as ViewStyle
         }
-        containerStyle={[style.flatten(["margin-4", "flex-1"])] as ViewStyle}
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["margin-4", "flex-1"]),
+        ])}
         inputContainerStyle={
           style.flatten(["background-color-gray-5"]) as ViewStyle
         }

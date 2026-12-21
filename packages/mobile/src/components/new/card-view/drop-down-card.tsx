@@ -1,5 +1,12 @@
 import React, { FunctionComponent } from "react";
-import { Text, TouchableOpacity, View, ViewStyle } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  ViewStyle,
+} from "react-native";
 import { useStyle } from "styles/index";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 
@@ -33,12 +40,10 @@ export const DropDownCardView: FunctionComponent<{
     >
       {mainHeading ? (
         <Text
-          style={
-            [
-              style.flatten(["text-button3", "margin-y-8", "color-dark@60%"]),
-              mainHeadingrStyle,
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<TextStyle>([
+            style.flatten(["text-button3", "margin-y-8", "color-dark@60%"]),
+            mainHeadingrStyle,
+          ])}
         >
           {mainHeading}
         </Text>
@@ -46,20 +51,18 @@ export const DropDownCardView: FunctionComponent<{
       <BlurBackground
         borderRadius={12}
         backgroundBlur={false}
-        containerStyle={
-          [
-            style.flatten([
-              "flex-row",
-              "padding-x-18",
-              "padding-y-12",
-              "items-center",
-              "background-color-gray-5",
-              "border-width-1",
-              "border-color-gray-100",
-            ]),
-            containerStyle,
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "flex-row",
+            "padding-x-18",
+            "padding-y-12",
+            "items-center",
+            "background-color-gray-5",
+            "border-width-1",
+            "border-color-gray-100",
+          ]),
+          containerStyle,
+        ])}
       >
         <View style={style.flatten(["flex-3"]) as ViewStyle}>
           {heading ? (

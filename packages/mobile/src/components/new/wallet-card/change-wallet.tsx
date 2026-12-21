@@ -1,12 +1,13 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
 import { CardModal } from "modals/card";
-import { Text, View, ViewStyle } from "react-native";
+import { StyleSheet, Text, TextStyle, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { RectButton } from "components/rect-button";
 import { TouchableOpacity } from "react-native-gesture-handler";
 import { CheckIcon } from "components/new/icon/check";
 import { EditIcon } from "components/new/icon/edit";
 import { Button } from "components/button";
+import { getKeyRingNameByChain } from "utils/format/format";
 import { useStore } from "stores/index";
 import {
   GetCosmosKeysForEachVaultSettledMsg,
@@ -48,6 +49,7 @@ export const ChangeWalletCardModel: FunctionComponent<{
 
     const chainId = chainStore.current.chainId;
     const isEvm = chainId.startsWith("eip155:");
+    const vaultIds = JSON.stringify(keyRingStore.keyInfos.map((key) => key.id));
     const [addressByVaultId, setAddressByVaultId] = useState<
       Record<string, string>
     >({});
@@ -57,6 +59,7 @@ export const ChangeWalletCardModel: FunctionComponent<{
         return;
       }
 
+      setAddressByVaultId({});
       let cancelled = false;
 
       const fetchAddresses = async () => {
@@ -105,7 +108,7 @@ export const ChangeWalletCardModel: FunctionComponent<{
       return () => {
         cancelled = true;
       };
-    }, [isOpen, chainId, isEvm, keyRingStore.keyInfos.length]);
+    }, [isOpen, chainId, isEvm, vaultIds, keyRingStore]);
 
     if (!isOpen) {
       return null;
@@ -147,18 +150,16 @@ export const ChangeWalletCardModel: FunctionComponent<{
               }
             >
               <Text
-                style={
-                  [
-                    style.flatten([
-                      "font-medium",
-                      "color-dark",
-                      "margin-x-4",
-                      "margin-y-1",
-                      "text-center",
-                    ]),
-                    { fontSize: 10, textTransform: "uppercase" },
-                  ] as ViewStyle
-                }
+                style={StyleSheet.flatten<TextStyle>([
+                  style.flatten([
+                    "font-medium",
+                    "color-dark",
+                    "margin-x-4",
+                    "margin-y-1",
+                    "text-center",
+                  ]),
+                  { fontSize: 10, textTransform: "uppercase" },
+                ])}
               >
                 ledger
               </Text>
@@ -194,12 +195,10 @@ export const ChangeWalletCardModel: FunctionComponent<{
               key={keyInfo.id}
               borderRadius={12}
               backgroundBlur={false}
-              containerStyle={
-                [
-                  style.flatten(["margin-bottom-6", "background-color-gray-5"]),
-                  keyInfo.isSelected ? { backgroundColor: "#e0fedd" } : null,
-                ] as ViewStyle
-              }
+              containerStyle={StyleSheet.flatten<ViewStyle>([
+                style.flatten(["margin-bottom-6", "background-color-gray-5"]),
+                keyInfo.isSelected ? { backgroundColor: "#e0fedd" } : null,
+              ])}
             >
               <RectButton
                 onPress={async () => {
@@ -236,21 +235,16 @@ export const ChangeWalletCardModel: FunctionComponent<{
                   >
                     <Text
                       numberOfLines={1}
-                      style={
-                        [
-                          style.flatten([
-                            keyInfo.isSelected ? "h7" : "body3",
-                            "color-dark",
-                            "flex-shrink-1",
-                          ]),
-                        ] as ViewStyle
-                      }
+                      style={StyleSheet.flatten<TextStyle>([
+                        style.flatten([
+                          keyInfo.isSelected ? "h7" : "body3",
+                          "color-dark",
+                          "flex-shrink-1",
+                        ]),
+                      ])}
                     >
                       {(() => {
-                        const meta = getKeyRingMeta(keyInfo);
-                        const nameByChain = meta["nameByChain"]
-                          ? JSON.parse(meta["nameByChain"])
-                          : {};
+                        const nameByChain = getKeyRingNameByChain(keyInfo);
                         return (
                           nameByChain[chainId] ||
                           keyInfo.name ||

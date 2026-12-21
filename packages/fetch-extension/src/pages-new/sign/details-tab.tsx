@@ -24,6 +24,9 @@ import { FeeButtons } from "@components-v2/form/fee-buttons-v2";
 import { isPureEvmChain } from "@utils/filters";
 
 export const DetailsTab: FunctionComponent<{
+  requestedChain: ReturnType<typeof useStore>["chainStore"]["current"];
+  requestedChainId: string;
+  validateRequest: () => void;
   signDocHelper: SignDocHelper;
   memoConfig: IMemoConfig;
   feeConfig: IFeeConfig;
@@ -37,6 +40,9 @@ export const DetailsTab: FunctionComponent<{
   isNeedLedgerEthBlindSigning: boolean;
 }> = observer(
   ({
+    requestedChain,
+    requestedChainId,
+    validateRequest,
     signDocHelper,
     memoConfig,
     feeConfig,
@@ -46,7 +52,7 @@ export const DetailsTab: FunctionComponent<{
     preferNoSetMemo,
     isNeedLedgerEthBlindSigning,
   }) => {
-    const { chainStore, priceStore, accountStore } = useStore();
+    const { priceStore, accountStore } = useStore();
     const intl = useIntl();
     const language = useLanguage();
     const mode = signDocHelper.signDocWrapper
@@ -57,17 +63,18 @@ export const DetailsTab: FunctionComponent<{
         ? signDocHelper.signDocWrapper.aminoSignDoc.msgs
         : signDocHelper.signDocWrapper.protoSignDoc.txMsgs
       : [];
-    const current = chainStore.current;
+    const current = requestedChain;
     const isEvm = isPureEvmChain(current);
 
     const renderedMsgs = (() => {
       if (mode === "amino") {
         return (msgs as readonly Msg[]).map((msg, i) => {
           const msgContent = renderAminoMessage(
-            accountStore.getAccount(chainStore.current.chainId),
+            accountStore.getAccount(requestedChain.chainId),
             msg,
-            chainStore.current.currencies,
-            intl
+            requestedChain.currencies,
+            intl,
+            { chainId: requestedChainId, validate: validateRequest }
           );
           return (
             <React.Fragment key={i.toString()}>
@@ -82,8 +89,9 @@ export const DetailsTab: FunctionComponent<{
         return (msgs as AnyWithUnpacked[]).map((msg, i) => {
           const msgContent = renderDirectMessage(
             msg,
-            chainStore.current.currencies,
-            intl
+            requestedChain.currencies,
+            intl,
+            { chainId: requestedChainId, validate: validateRequest }
           );
           return (
             <React.Fragment key={i.toString()}>
@@ -101,6 +109,7 @@ export const DetailsTab: FunctionComponent<{
 
     return (
       <div className={styleDetailsTab["container"]}>
+        <div aria-label="Requested network">{requestedChain.chainName}</div>
         <Label
           for="signing-messages"
           className={styleDetailsTab["signMessageLabel"]}
@@ -176,17 +185,17 @@ export const DetailsTab: FunctionComponent<{
                     feeConfig.fee ??
                     (() => {
                       if (
-                        chainStore.current.feeCurrencies.length === 0 &&
-                        chainStore.current?.stakeCurrency
+                        requestedChain.feeCurrencies.length === 0 &&
+                        requestedChain?.stakeCurrency
                       ) {
                         return new CoinPretty(
-                          chainStore.current.stakeCurrency,
+                          requestedChain.stakeCurrency,
                           "0"
                         );
                       }
 
                       return new CoinPretty(
-                        chainStore.current.feeCurrencies[0],
+                        requestedChain.feeCurrencies[0],
                         "0"
                       );
                     })();

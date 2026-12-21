@@ -1,4 +1,5 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
+import { flowResult } from "mobx";
 import { observer } from "mobx-react-lite";
 import { useStore } from "stores/index";
 import { StyleSheet, Switch, Text, View, ViewStyle } from "react-native";
@@ -74,7 +75,10 @@ export const SettingChainListScreen: FunctionComponent = observer(() => {
           }}
           thumbColor={chainStore.showTestnet ? "#73A271" : "#9A9AA2"}
           onValueChange={(isToggleOn) => {
-            chainStore.toggleShowTestnet(isToggleOn);
+            void flowResult(chainStore.toggleShowTestnet(isToggleOn)).catch(
+              (error) =>
+                console.warn("Failed to update network visibility", error)
+            );
           }}
           value={chainStore.showTestnet}
         />
@@ -185,7 +189,10 @@ export const SettingChainListScreenElement: FunctionComponent<{
           }}
           thumbColor={!disabled ? "#73A271" : "#9A9AA2"}
           onValueChange={(_) => {
-            chainStore.toggleChainInfoInUI(chainId);
+            void flowResult(chainStore.toggleChainInfoInUI(chainId)).catch(
+              (error) =>
+                console.warn("Failed to update network visibility", error)
+            );
           }}
           value={!disabled}
         />

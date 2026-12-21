@@ -1,3 +1,7 @@
+import { resolveRegisteredChainFamily } from "@keplr-wallet/common";
+import { CardanoIdentity } from "./cardano-identity";
+import { CardanoBlockfrostRateLimitBanner } from "../../components-v2/cardano/blockfrost-rate-limit-banner";
+import { useCardanoBlockfrostLimit } from "./use-cardano-blockfrost-limit";
 import React, { FunctionComponent, useEffect, useRef, useState } from "react";
 
 import { HeaderLayout } from "@layouts-v2/header-layout";
@@ -21,6 +25,19 @@ import { useLanguage } from "../../languages";
 import { useLoadingIndicator } from "@components/loading-indicator";
 
 export const MainPage: FunctionComponent = observer(() => {
+  const { chainStore } = useStore();
+  const family = resolveRegisteredChainFamily(
+    chainStore.current.chainId,
+    chainStore.modularChainInfos
+  );
+  return family?.family === "cardano" ? (
+    <CardanoIdentity />
+  ) : (
+    <CosmosMainPage />
+  );
+});
+
+const CosmosMainPage: FunctionComponent = observer(() => {
   const [isSelectNetOpen, setIsSelectNetOpen] = useState(false);
   const [isSelectWalletOpen, setIsSelectWalletOpen] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(false);
@@ -51,6 +68,11 @@ export const MainPage: FunctionComponent = observer(() => {
 
   const current = chainStore.current;
   const currentChainId = current.chainId;
+  const blockfrostLimit = useCardanoBlockfrostLimit(
+    currentChainId,
+    !!current.features?.includes("cardano") &&
+      keyRingStore.status === "unlocked"
+  );
 
   const prevChainId = useRef<string | undefined>();
   useEffect(() => {
@@ -112,6 +134,7 @@ export const MainPage: FunctionComponent = observer(() => {
         marginBottom: "0px",
       }}
     >
+      <CardanoBlockfrostRateLimitBanner presentation={blockfrostLimit} />
       <LedgerAppModal />
       <WalletDetailsView
         setIsSelectNetOpen={setIsSelectNetOpen}

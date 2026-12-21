@@ -3,6 +3,8 @@ import { HeaderLayout } from "../../../layouts";
 
 import { useNavigate } from "react-router";
 import { observer } from "mobx-react-lite";
+import { flowResult } from "mobx";
+import type { NetworkAuthoritySnapshot } from "@keplr-wallet/background";
 import { useStore } from "../../../stores";
 import {
   Button,
@@ -39,9 +41,18 @@ export const SettingEndpointsPage: FunctionComponent = observer(() => {
   const confirm = useConfirm();
 
   const { chainStore } = useStore();
-  const [selectedChainId, setSelectedChainId] = useState(
+  const [requestedChainId, setRequestedChainId] = useState(
     chainStore.current.chainId
   );
+
+  const selectedChainInfo = chainStore.hasChain(requestedChainId)
+    ? chainStore.getChain(requestedChainId)
+    : chainStore.current;
+  const {
+    chainId: selectedChainId,
+    rpc: committedRpc,
+    rest: committedRest,
+  } = selectedChainInfo;
 
   const [dropdownOpen, setOpen] = useState(false);
   const toggle = () => setOpen(!dropdownOpen);
@@ -59,14 +70,44 @@ export const SettingEndpointsPage: FunctionComponent = observer(() => {
     },
   });
   useEffect(() => {
-    const chainInfo = chainStore.getChain(selectedChainId);
-    setValue("rpc", chainInfo.rpc);
-    setValue("lcd", chainInfo.rest);
-  }, [chainStore, selectedChainId, setValue]);
+    setValue("rpc", committedRpc);
+    setValue("lcd", committedRest);
+  }, [committedRpc, committedRest, selectedChainId, setValue]);
 
   const [isLoading, setIsLoading] = useState(false);
-  const selectedChainInfo = chainStore.getChain(selectedChainId);
   const isEvm = isPureEvmChain(selectedChainInfo);
+
+  const showEndpointWarning = (content: string) => {
+    notification.push({
+      type: "warning",
+      placement: "top-center",
+      duration: 5,
+      content,
+      canDelete: true,
+      transition: { duration: 0.25 },
+    });
+  };
+
+  const selectAfterEndpointCommit = async (
+    projectionApplied: boolean,
+    expectedSelection: NetworkAuthoritySnapshot
+  ) => {
+    if (!projectionApplied) {
+      showEndpointWarning(
+        "Endpoints were updated. The wallet view is still refreshing."
+      );
+      return false;
+    }
+    try {
+      await chainStore.selectChain(selectedChainId, expectedSelection);
+      return true;
+    } catch {
+      showEndpointWarning(
+        "Endpoints were updated, but the network selection could not be confirmed."
+      );
+      return false;
+    }
+  };
 
   return (
     <HeaderLayout
@@ -83,8 +124,12 @@ export const SettingEndpointsPage: FunctionComponent = observer(() => {
       <div className={style["container"]}>
         <div className={style["innerTopContainer"]}>
           <ButtonDropdown isOpen={dropdownOpen} toggle={toggle}>
-            <DropdownToggle caret style={{ boxShadow: "none" }}>
-              {chainStore.getChain(selectedChainId).chainName}
+            <DropdownToggle
+              caret
+              disabled={isLoading}
+              style={{ boxShadow: "none" }}
+            >
+              {selectedChainInfo.chainName}
             </DropdownToggle>
             <DropdownMenu>
               <div className={style["dropdownWrapper"]}>
@@ -92,10 +137,11 @@ export const SettingEndpointsPage: FunctionComponent = observer(() => {
                   return (
                     <DropdownItem
                       key={chainInfo.chainId}
+                      disabled={isLoading}
                       onClick={(e) => {
                         e.preventDefault();
 
-                        setSelectedChainId(chainInfo.chainId);
+                        setRequestedChainId(chainInfo.chainId);
                       }}
                     >
                       {chainInfo.chainName}
@@ -117,22 +163,25 @@ export const SettingEndpointsPage: FunctionComponent = observer(() => {
               <Button
                 color="primary"
                 size="sm"
+                disabled={isLoading}
                 onClick={async (e) => {
                   e.preventDefault();
 
+                  const expectedSelection = chainStore.selectionSnapshot;
                   setIsLoading(true);
 
                   try {
-                    await chainStore.resetChainEndpoints(selectedChainId);
-
-                    const chainInfo = chainStore.getChain(selectedChainId);
-                    setValue("rpc", chainInfo.rpc);
-                    setValue("lcd", chainInfo.rest);
-
-                    // To avoid confusion when the user returns to the main page, select the chain if the rpc/lcd endpoints have changed.
-                    chainStore.selectChain(selectedChainId);
-                  } catch (e) {
-                    console.log(e);
+                    const outcome = await flowResult(
+                      chainStore.resetChainEndpoints(selectedChainId)
+                    );
+                    await selectAfterEndpointCommit(
+                      outcome === "applied",
+                      expectedSelection
+                    );
+                  } catch {
+                    showEndpointWarning(
+                      "Could not reset endpoints. Please try again."
+                    );
                   } finally {
                     setIsLoading(false);
                   }
@@ -158,6 +207,7 @@ export const SettingEndpointsPage: FunctionComponent = observer(() => {
           <form
             className={style["formContainer"]}
             onSubmit={handleSubmit(async (data) => {
+              const expectedSelection = chainStore.selectionSnapshot;
               setIsLoading(true);
               let rpcConnSuccess = false;
               try {
@@ -221,27 +271,25 @@ export const SettingEndpointsPage: FunctionComponent = observer(() => {
                   }
                 }
 
-                chainStore.setChainEndpoints(
-                  selectedChainId,
-                  data.rpc,
-                  data.lcd
+                const outcome = await flowResult(
+                  chainStore.setChainEndpoints(
+                    selectedChainId,
+                    data.rpc,
+                    data.lcd
+                  )
                 );
-
-                // To avoid confusion when the user returns to the main page, select the chain if the rpc/lcd endpoints have changed.
-                chainStore.selectChain(selectedChainId);
-
-                navigate("/");
-              } catch (e) {
-                notification.push({
-                  type: "warning",
-                  placement: "top-center",
-                  duration: 5,
-                  content: `Unknown error: ${e.message}`,
-                  canDelete: true,
-                  transition: {
-                    duration: 0.25,
-                  },
-                });
+                if (
+                  await selectAfterEndpointCommit(
+                    outcome === "applied",
+                    expectedSelection
+                  )
+                ) {
+                  navigate("/");
+                }
+              } catch {
+                showEndpointWarning(
+                  "Could not save endpoints. Please try again."
+                );
               } finally {
                 setIsLoading(false);
               }
@@ -294,8 +342,9 @@ export const SettingEndpointsPage: FunctionComponent = observer(() => {
               block
               data-loading={isLoading}
               disabled={
-                chainStore.getChain(selectedChainId).rpc === watch("rpc") &&
-                chainStore.getChain(selectedChainId).rest === watch("lcd")
+                isLoading ||
+                (committedRpc === watch("rpc") &&
+                  committedRest === watch("lcd"))
               }
             >
               <FormattedMessage id="setting.endpoints.button.confirm" />

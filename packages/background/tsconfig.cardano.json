@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "skipLibCheck": false,
+    "noEmitOnError": true,
+    "types": ["node", "chrome", "firefox-webext-browser"],
+    "paths": {},
+    "target": "ES2020"
+  },
+  "include": [
+    "src/cardano/index.ts",
+    "src/keyring/service.ts",
+    "src/keyring-mnemonic/service.ts",
+    "src/keyring-private-key/service.ts"
+  ]
+}

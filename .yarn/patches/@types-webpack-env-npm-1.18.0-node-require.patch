@@ -1,0 +1,12 @@
+diff --git a/index.d.ts b/index.d.ts
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -266,7 +266,7 @@
+ 
+ interface NodeRequire extends NodeJS.Require {}
+ 
+-declare var require: NodeRequire;
++declare var require: NodeJS.Require;
+ 
+ /**
+  * The resource query of the current module.

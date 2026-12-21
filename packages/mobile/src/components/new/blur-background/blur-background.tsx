@@ -1,15 +1,17 @@
 import React, { FunctionComponent } from "react";
 import { BlurView } from "expo-blur";
-import { View, ViewStyle, TouchableOpacity } from "react-native";
+import { StyleProp, View, ViewStyle, TouchableOpacity } from "react-native";
 
-export const BlurBackground: FunctionComponent<{
-  borderRadius?: number;
-  blurIntensity?: number;
-  backgroundBlur?: boolean;
-  containerStyle?: ViewStyle;
-  onPress?: () => void;
-  blurType?: "extraLight" | "dark";
-}> = ({
+export const BlurBackground: FunctionComponent<
+  React.PropsWithChildren<{
+    borderRadius?: number;
+    blurIntensity?: number;
+    backgroundBlur?: boolean;
+    containerStyle?: StyleProp<ViewStyle>;
+    onPress?: () => void;
+    blurType?: "extraLight" | "dark";
+  }>
+> = ({
   borderRadius = 32,
   blurIntensity = 30,
   backgroundBlur = true,

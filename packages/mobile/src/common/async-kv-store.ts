@@ -24,6 +24,17 @@ export class AsyncKVStore implements KVStore {
     return await AsyncStorage.setItem(k, JSON.stringify(data));
   }
 
+  async remove(key: string): Promise<void> {
+    await AsyncStorage.removeItem(`${this.prefix()}/${key}`);
+  }
+
+  async listKeys(): Promise<string[]> {
+    const prefix = `${this.prefix()}/`;
+    return (await AsyncStorage.getAllKeys())
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length));
+  }
+
   prefix(): string {
     return this._prefix;
   }

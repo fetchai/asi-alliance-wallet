@@ -11,7 +11,7 @@ import { useStore } from "stores/index";
 import { useStyle } from "styles/index";
 import { useUndelegateTxConfig } from "@keplr-wallet/hooks";
 import { PageWithScrollView } from "components/page";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { Button } from "components/button";
 import { Staking } from "@keplr-wallet/stores";
 import { Buffer } from "buffer/";
@@ -292,9 +292,9 @@ export const UndelegateScreen: FunctionComponent = observer(() => {
         }
       >
         <View
-          style={
-            [style.flatten(["margin-top-4", "margin-right-10"])] as ViewStyle
-          }
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["margin-top-4", "margin-right-10"]),
+          ])}
         >
           <CircleExclamationIcon />
         </View>
@@ -318,29 +318,25 @@ export const UndelegateScreen: FunctionComponent = observer(() => {
           Transaction fee:
         </Text>
         <View
-          style={
-            [
-              style.flatten([
-                "flex-row",
-                "items-center",
-                "flex-1",
-                "justify-end",
-              ]),
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten([
+              "flex-row",
+              "items-center",
+              "flex-1",
+              "justify-end",
+            ]),
+          ])}
         >
           <Text
             numberOfLines={1}
-            style={
-              [
-                style.flatten([
-                  "body3",
-                  "color-dark",
-                  "margin-x-6",
-                  "flex-shrink-1",
-                ]),
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten([
+                "body3",
+                "color-dark",
+                "margin-x-6",
+                "flex-shrink-1",
+              ]),
+            ])}
           >
             {feePrice
               ? formatFeeAmount(feePrice.hideIBCMetadata(true), isEvm)

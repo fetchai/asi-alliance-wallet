@@ -2,7 +2,14 @@ import React, { FunctionComponent, useMemo, useState } from "react";
 import { observer } from "mobx-react-lite";
 import { useStore } from "stores/index";
 import { PageWithSectionList } from "components/page";
-import { Text, TouchableOpacity, View, ViewStyle } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  ViewStyle,
+} from "react-native";
 import { Staking } from "@keplr-wallet/stores";
 import { useStyle } from "styles/index";
 import { useSmartNavigation } from "navigation/smart-navigation";
@@ -207,26 +214,18 @@ export const ValidatorListScreen: FunctionComponent = observer(() => {
                     style={style.flatten(["flex-3", "flex-row"]) as ViewStyle}
                   >
                     <Text
-                      style={
-                        [
-                          style.flatten(["body3", "color-gray-300"]),
-                          { lineHeight: 17 },
-                        ] as ViewStyle
-                      }
+                      style={StyleSheet.flatten<TextStyle>([
+                        style.flatten(["body3", "color-gray-300"]),
+                        { lineHeight: 17 },
+                      ])}
                     >
                       Sort by
                     </Text>
                     <Text
-                      style={
-                        [
-                          style.flatten([
-                            "body3",
-                            "color-dark",
-                            "margin-left-8",
-                          ]),
-                          { lineHeight: 17 },
-                        ] as ViewStyle
-                      }
+                      style={StyleSheet.flatten<TextStyle>([
+                        style.flatten(["body3", "color-dark", "margin-left-8"]),
+                        { lineHeight: 17 },
+                      ])}
                     >
                       {sort}
                     </Text>
@@ -286,14 +285,12 @@ const ValidatorItem: FunctionComponent<{
   return validator && !validator.jailed ? (
     prevSelectValidatorAdress !== validatorAddress ? (
       <StakeValidatorCardView
-        containerStyle={
-          [
-            style.flatten(["margin-bottom-6"]),
-            selectedValidator == validatorAddress
-              ? { backgroundColor: "#e0fedd" }
-              : null,
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["margin-bottom-6"]),
+          selectedValidator == validatorAddress
+            ? { backgroundColor: "#e0fedd" }
+            : null,
+        ])}
         heading={validator.description.moniker?.trim()}
         validatorAddress={validatorAddress}
         thumbnailUrl={bondedValidators.getValidatorThumbnail(

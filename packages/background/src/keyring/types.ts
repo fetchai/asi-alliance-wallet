@@ -103,3 +103,35 @@ export enum SignMode {
 }
 
 export * from "./legacy/types";
+
+/** Explicit identity notifications for lifecycle owners; every attempted transition advances revision. */
+export interface KeyRingIdentityTransition {
+  readonly reason: "select" | "create" | "delete" | "migration";
+  readonly phase: "begin" | "committed" | "failed";
+  readonly revision: number;
+  readonly generation: number;
+  readonly selectedVaultId: string | null;
+}
+
+/** Internal RPC error envelope: KeplrError.code carries the verified generation. */
+export const KEYRING_COMMITTED_ERROR_MODULE = "keyring-committed";
+
+/** Public display data only; session authority remains in KeyRingService. */
+export interface AccountSwitchRequest {
+  readonly operationId: string;
+  readonly origin: string;
+  readonly address: string;
+  readonly chainId: string;
+  readonly networkRevision: number;
+  readonly targetVaultId: string;
+  readonly targetAccount: number;
+}
+
+export interface AccountSwitchCompletion {
+  readonly operationId: string;
+  readonly interactionId: string;
+  readonly outcome: "committed" | "committed-needs-refresh" | "rejected";
+  readonly targetVaultId: string;
+  readonly chainId: string;
+  readonly networkRevision: number;
+}

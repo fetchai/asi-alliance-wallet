@@ -1,0 +1,7 @@
+diff --git a/dist/lib.cjs/types/utils/whitelabel.d.ts b/dist/lib.cjs/types/utils/whitelabel.d.ts
+--- a/dist/lib.cjs/types/utils/whitelabel.d.ts
++++ b/dist/lib.cjs/types/utils/whitelabel.d.ts
+@@ -1,2 +1,2 @@
+-import type { ColorConstructor } from "color";
++type ColorConstructor = typeof import("color");
+ import { type WHITE_LABEL_THEME } from "./interfaces";

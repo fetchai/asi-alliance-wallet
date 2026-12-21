@@ -11,7 +11,9 @@ export interface PageScrollPosition {
 export const PageScrollPositionContext =
   React.createContext<PageScrollPosition | null>(null);
 
-export const PageScrollPositionProvider: FunctionComponent = ({ children }) => {
+export const PageScrollPositionProvider: FunctionComponent<
+  React.PropsWithChildren
+> = ({ children }) => {
   const [bucket, setBucket] = useState<{
     [key: string]: Animated.Value | undefined;
   }>({});

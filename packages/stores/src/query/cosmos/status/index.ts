@@ -59,6 +59,13 @@ export class ObservableQueryRPCStatus extends ObservableChainQueryRPC<
     super(sharedContext, chainId, chainGetter, "/status");
   }
 
+  protected override canFetch(): boolean {
+    return (
+      !this.chainGetter.getChain(this.chainId).features?.includes("cardano") &&
+      super.canFetch()
+    );
+  }
+
   get network(): string | undefined {
     if (!this.response) {
       return undefined;

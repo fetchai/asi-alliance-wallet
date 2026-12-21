@@ -1,3 +1,7 @@
+import {
+  resolveSuggestedTokenApprove,
+  resolveSuggestedTokenReject,
+} from "./suggested-token-actions";
 import { BACKGROUND_PORT, MessageRequester } from "@keplr-wallet/router";
 import {
   AddERC20TokenMsg,
@@ -396,16 +400,14 @@ export class TokensStore {
   async approveSuggestedTokenWithProceedNext(
     id: string,
     appCurrency: AppCurrency,
-    afterFn: (proceedNext: boolean) => void | Promise<void>
+    afterFn: (proceedNext: boolean) => void | Promise<void>,
+    options: { expectedChainId: string }
   ) {
-    const d = this.interactionStore.getData<{
-      chainId: string;
-      contractAddress: string;
-      viewingKey?: string;
-    }>(id);
-    if (!d) {
-      return;
-    }
+    this.assertSuggestedTokenOptions(options, true);
+    resolveSuggestedTokenApprove(this.waitingSuggestedToken, {
+      interactionId: id,
+      chainId: options.expectedChainId,
+    });
 
     await this.interactionStore.approveWithProceedNext(
       id,
@@ -417,9 +419,32 @@ export class TokensStore {
 
   async rejectSuggestedToken(
     id: string,
-    afterFn: (proceedNext: boolean) => void | Promise<void>
+    afterFn: (proceedNext: boolean) => void | Promise<void>,
+    options: { expectedChainId: unknown }
   ) {
+    this.assertSuggestedTokenOptions(options, false);
+    const waiting = resolveSuggestedTokenReject(this.waitingSuggestedToken, {
+      interactionId: id,
+    });
+    if (!Object.is(waiting.data?.chainId, options.expectedChainId)) {
+      throw new Error("Suggested token chain id changed");
+    }
     await this.interactionStore.rejectWithProceedNext(id, afterFn);
+  }
+
+  private assertSuggestedTokenOptions(
+    options: { expectedChainId: unknown },
+    approve: boolean
+  ): void {
+    if (
+      !options ||
+      !Object.prototype.hasOwnProperty.call(options, "expectedChainId") ||
+      (approve &&
+        (typeof options.expectedChainId !== "string" ||
+          options.expectedChainId.trim().length === 0))
+    ) {
+      throw new Error("Expected suggested token chain id is required");
+    }
   }
 
   async rejectAllSuggestedTokens() {

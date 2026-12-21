@@ -1,5 +1,6 @@
 import { parseDomain } from "./utils";
 import { simpleFetch, SimpleFetchResponse } from "@keplr-wallet/simple-fetch";
+import { formatErrorForLog } from "../logging/safe-error";
 
 class IntervalFetcher<R> {
   // If blocked urls is "scam1.com", "scam2.service.com",
@@ -9,7 +10,7 @@ class IntervalFetcher<R> {
   // urls which blocked.
   protected _hasInited: boolean = false;
   protected _hasStopped: boolean = false;
-  protected timeoutId?: NodeJS.Timeout;
+  protected timeoutId?: ReturnType<typeof setTimeout>;
 
   constructor(
     public readonly opts: {
@@ -56,7 +57,7 @@ class IntervalFetcher<R> {
       this._hasInited = true;
     } catch (e) {
       failed = true;
-      console.log(e);
+      console.log(formatErrorForLog(e, "phishing-list-fetch"));
     }
 
     if (!this._hasStopped) {
@@ -109,7 +110,7 @@ export class PhishingListService {
           try {
             map.set(parseDomain(domain).join("."), true);
           } catch (e) {
-            console.log(e);
+            console.log(formatErrorForLog(e, "phishing-list-domain"));
           }
         }
 

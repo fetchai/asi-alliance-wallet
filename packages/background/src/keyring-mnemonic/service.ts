@@ -80,7 +80,7 @@ export class KeyRingMnemonicService {
     const pubKey = privKey.getPubKey();
 
     const pubKeyText = Buffer.from(pubKey.toBytes()).toString("hex");
-    this.vaultService.setAndMergeInsensitiveToVault("keyRing", vault.id, {
+    this.vaultService.cacheInsensitiveToVault("keyRing", vault.id, {
       [tag]: pubKeyText,
     });
 
@@ -119,7 +119,7 @@ export class KeyRingMnemonicService {
     const privKey = this.getPrivKey(vault, purpose, coinType);
     const pubKey = privKey.getBitcoinPubKey();
 
-    this.vaultService.setAndMergeInsensitiveToVault("keyRing", vault.id, {
+    this.vaultService.cacheInsensitiveToVault("keyRing", vault.id, {
       [pubKeyTag]: Buffer.from(pubKey.toBytes()).toString("hex"),
       [masterFingerprintTag]: pubKey.getMasterFingerprint(),
     });
@@ -185,6 +185,7 @@ export class KeyRingMnemonicService {
       coinType
     ).getBitcoinPubKey(network);
     const userAddress = bitcoinPubkey.getBitcoinAddress();
+    const walletHdPath = bitcoinPubkey.getPath();
     const masterSeed = this.getMasterSeedFromVault(vault);
     const autoFinalized = options?.autoFinalized ?? true;
 
@@ -205,9 +206,17 @@ export class KeyRingMnemonicService {
         throw new Error("Unable to sign psbt");
       }
 
+      // Without an explicit hdPath, sign with the key from the same
+      // derivation path that the wallet-owned pubkey above was derived
+      // from; an explicit hdPath keeps the existing validateHdPath gate.
+      const derivationPath = hdPath ?? walletHdPath;
+      if (!derivationPath) {
+        throw new Error("Unable to sign psbt");
+      }
+
       const { privateKey } = Mnemonic.generatePrivateKeyFromMasterSeed(
         masterSeed,
-        hdPath
+        derivationPath
       );
       const privKey = new PrivKeySecp256k1(privateKey);
       const signer = privKey.toKeyPair();

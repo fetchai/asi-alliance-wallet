@@ -1,18 +1,20 @@
 import React, { FunctionComponent } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { Button } from "components/button";
 
-export const IconWithText: FunctionComponent<{
-  icon?: React.ReactElement;
-  title: string;
-  subtitle: string;
-  iconStyle?: ViewStyle;
-  titleStyle?: ViewStyle;
-  subtitleStyle?: ViewStyle;
-  containerStyle?: ViewStyle;
-  isComingSoon?: boolean;
-}> = ({
+export const IconWithText: FunctionComponent<
+  React.PropsWithChildren<{
+    icon?: React.ReactElement;
+    title: string;
+    subtitle: string;
+    iconStyle?: ViewStyle;
+    titleStyle?: TextStyle;
+    subtitleStyle?: TextStyle;
+    containerStyle?: ViewStyle;
+    isComingSoon?: boolean;
+  }>
+> = ({
   icon,
   title,
   subtitle,
@@ -26,7 +28,12 @@ export const IconWithText: FunctionComponent<{
   const style = useStyle();
 
   return (
-    <View style={[style.flatten(["flex-column"]), containerStyle] as ViewStyle}>
+    <View
+      style={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["flex-column"]),
+        containerStyle,
+      ])}
+    >
       <View style={style.flatten(["items-center"]) as ViewStyle}>
         {icon && <View style={iconStyle}>{icon}</View>}
         {isComingSoon && (
@@ -53,36 +60,32 @@ export const IconWithText: FunctionComponent<{
         )}
         {title && (
           <Text
-            style={
-              [
-                style.flatten([
-                  "h6",
-                  "items-center",
-                  "margin-y-8",
-                  "color-dark",
-                  "text-center",
-                ]),
-                titleStyle,
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten([
+                "h6",
+                "items-center",
+                "margin-y-8",
+                "color-dark",
+                "text-center",
+              ]),
+              titleStyle,
+            ])}
           >
             {title}
           </Text>
         )}
         {subtitle && (
           <Text
-            style={
-              [
-                style.flatten([
-                  "body3",
-                  "color-gray-200",
-                  "padding-y-8",
-                  "text-center",
-                  "font-medium",
-                ]),
-                subtitleStyle,
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten([
+                "body3",
+                "color-gray-200",
+                "padding-y-8",
+                "text-center",
+                "font-medium",
+              ]),
+              subtitleStyle,
+            ])}
           >
             {subtitle}
           </Text>

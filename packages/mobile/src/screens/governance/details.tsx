@@ -61,7 +61,7 @@ export const TallyVoteInfoView: FunctionComponent<{
       case "noWithVeto":
       case "abstain":
       default:
-        return "background-color-green-250";
+        return "background-color-green-250" as const;
     }
   })();
 
@@ -153,7 +153,6 @@ export const GovernanceDetailsCardBody: FunctionComponent<{
 
   const account = accountStore.getAccount(chainStore.current.chainId);
   const queries = queriesStore.get(chainStore.current.chainId);
-  const govUrl = (chainStore.current.embedded as { govUrl?: string }).govUrl;
 
   const proposal = queries.cosmos.queryGovernance.getProposal(proposalId);
 
@@ -273,7 +272,7 @@ export const GovernanceDetailsCardBody: FunctionComponent<{
             </View>
             <GovernanceProposalStatusChip status={proposal.proposalStatus} />
           </View>
-          {govUrl && (
+          {chainStore.current.embedded.govUrl && (
             <SimpleCardView
               heading="View full text of the proposal"
               leadingIconComponent={
@@ -309,7 +308,7 @@ export const GovernanceDetailsCardBody: FunctionComponent<{
                 navigation.navigate("Others", {
                   screen: "WebView",
                   params: {
-                    url: `${govUrl}${proposalId}`,
+                    url: `${chainStore.current.embedded.govUrl}${proposalId}`,
                   },
                 });
               }}

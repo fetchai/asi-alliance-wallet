@@ -125,7 +125,7 @@ export async function importFromExtension(
   ) as ExportKeyRingData[];
 
   return {
-    KeyRingDatas: exportedKeyRingDatas,
+    KeyRingDatas: supportedExportedWallets(exportedKeyRingDatas),
     addressBooks: result.addressBooks,
   };
 }
@@ -183,9 +183,18 @@ function handleDirectExportFrame(frame: DirectExportFrame): Promise<{
   ) as DirectExportPayload;
 
   return Promise.resolve({
-    KeyRingDatas: payload.keyRingDatas,
+    KeyRingDatas: supportedExportedWallets(payload.keyRingDatas),
     addressBooks: payload.addressBooks,
   });
+}
+
+function supportedExportedWallets(
+  wallets: ExportKeyRingData[]
+): ExportKeyRingData[] {
+  if (!Array.isArray(wallets)) throw new Error("Invalid wallet export");
+  return wallets.filter(
+    (wallet) => wallet?.type === "mnemonic" || wallet?.type === "privateKey"
+  );
 }
 
 function sortedObject(obj: any): any {
@@ -214,7 +223,8 @@ export async function registerExportedAddressBooks(
   }
 ) {
   for (const chainId of Object.keys(addressBooks)) {
-    const addressBook = addressBooks[chainId]!;
+    const addressBook = addressBooks[chainId];
+    if (!addressBook) continue;
 
     const addressBookConfig =
       addressBookConfigMap.getAddressBookConfig(chainId);
@@ -229,8 +239,10 @@ export async function registerExportedAddressBooks(
     }
 
     for (const addressBookData of addressBook) {
-      if (!duplicationCheck.get(sortedJsonStringify(addressBookData))) {
+      const key = sortedJsonStringify(addressBookData);
+      if (!duplicationCheck.get(key)) {
         addressBookConfig.addAddressBook(addressBookData);
+        duplicationCheck.set(key, true);
       }
     }
   }
@@ -248,11 +260,18 @@ export async function registerExportedKeyRingDatas(
   // KeyRing Store would be restored when init.
   // So, there is no need to wait.
   // In fact, at this point, restore is complete.
+  // Keyring projection: the per-wallet creation meta is published on
+  // `keyInfo.insensitive["keyRingMeta"]` (see KeyRingService.newKeyRing /
+  // changeKeyRingName), which replaces the removed `multiKeyStoreInfo` list.
   for (const keyInfo of keyRingStore.keyInfos) {
-    const meta =
-      (keyInfo.insensitive?.["keyRingMeta"] as Record<string, any>) ?? {};
-    if (meta["exportKeyRingDataDuplicationCheckKey"]) {
-      duplicationCheck.set(meta["exportKeyRingDataDuplicationCheckKey"], true);
+    const keyRingMeta = keyInfo.insensitive?.["keyRingMeta"] as
+      | Record<string, unknown>
+      | undefined;
+    const duplicationCheckKey =
+      keyRingMeta?.["exportKeyRingDataDuplicationCheckKey"];
+
+    if (typeof duplicationCheckKey === "string" && duplicationCheckKey) {
+      duplicationCheck.set(duplicationCheckKey, true);
     }
   }
 
@@ -281,16 +300,13 @@ export async function registerExportedKeyRingDatas(
           exportKeyRingDataDuplicationCheckKey,
         }
       );
+      duplicationCheck.set(exportKeyRingDataDuplicationCheckKey, true);
 
       /*
         Due to the current structure, it is slightly difficult to set the coin type for each account, so we omit it for now.
         This is not a big problem because users can choose their account from the coin types anyway.
-        for (const chain of Object.keys(exportKeyRingData.coinTypeForChain)) {
-          await keyRingStore.setKeyStoreCoinType(
-            chain,
-            exportKeyRingData.coinTypeForChain[chain]
-          );
-        }
+        (On the store the coin-type setter is `finalizeKeyCoinType(vaultId, chainId, coinType)`,
+        which needs the vault id returned by the creation above.)
       */
     }
 
@@ -304,6 +320,7 @@ export async function registerExportedKeyRingDatas(
           exportKeyRingDataDuplicationCheckKey,
         }
       );
+      duplicationCheck.set(exportKeyRingDataDuplicationCheckKey, true);
     }
   }
 }

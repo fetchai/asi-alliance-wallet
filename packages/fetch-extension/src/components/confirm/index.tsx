@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { ModalBody, Modal } from "reactstrap";
@@ -39,51 +40,27 @@ export const ConfirmProvider: FunctionComponent<PropsWithChildren> = ({
     (ConfirmOptions & { resolve: () => void; reject: () => void }) | null
   >(null);
 
-  // Confirm method returns true if user confirmed the behavior or returns false if user reject to continue the behavior asynchronously.
-  const confirm = useCallback(
-    (options: ConfirmOptions): Promise<boolean> => {
-      // If a previous request exists, reject the previous request.
-      if (currentConfirm) {
-        currentConfirm.reject();
-      }
+  const pendingReject = useRef<(() => void) | null>(null);
+  const confirm = useCallback((options: ConfirmOptions): Promise<boolean> => {
+    pendingReject.current?.();
 
-      return new Promise<boolean>((resolve) => {
-        let resolved = false;
+    return new Promise<boolean>((resolve) => {
+      const settle = (confirmed: boolean) => {
+        if (pendingReject.current !== reject) return;
 
-        // Resolver resolves `true` and close the dialog.
-        const resolver = () => {
-          if (resolved) return;
+        pendingReject.current = null;
+        setIsDialogOpen(false);
+        resolve(confirmed);
+      };
+      const reject = () => settle(false);
+      pendingReject.current = reject;
+      setCurrentConfirm({ ...options, resolve: () => settle(true), reject });
+      setIsDialogOpen(true);
+    });
+  }, []);
 
-          resolved = true;
-          setIsDialogOpen(false);
-          resolve(true);
-        };
-        // Rejector resolves `false` and close the dialog.
-        // Rejector doesn't reject promise with an error.
-        const rejector = () => {
-          if (resolved) return;
-
-          resolved = true;
-          setIsDialogOpen(false);
-          resolve(false);
-        };
-
-        setCurrentConfirm(
-          Object.assign({}, options, {
-            resolve: resolver,
-            reject: rejector,
-          })
-        );
-        setIsDialogOpen(true);
-      });
-    },
-    [currentConfirm]
-  );
-
-  // When the dialog closing transition ends, clear the current confirm information.
-  // This is recommended because if you clear the confirm information before the closing transition ends, the confirm information is not rendered during closing.
   const clearCurrentConfirm = useCallback(() => {
-    setCurrentConfirm(null);
+    if (!pendingReject.current) setCurrentConfirm(null);
   }, []);
 
   return (
@@ -95,6 +72,7 @@ export const ConfirmProvider: FunctionComponent<PropsWithChildren> = ({
       <Modal
         isOpen={isDialogOpen}
         centered
+        fade={false}
         className={style["modalDialog"]}
         backdropClassName={style["modalBackdrop"]}
         onClosed={clearCurrentConfirm}

@@ -13,37 +13,41 @@ export const DataTab: FunctionComponent<{
   ethSignType?: EthSignType;
 }> = observer(({ signDocHelper, ethSignType }) => {
   const style = useStyle();
+  const wrapper = signDocHelper.signDocWrapper;
+  const json = signDocHelper.signDocJson;
   const content = useMemo(() => {
     if (
       ethSignType !== EthSignType.TRANSACTION ||
-      !signDocHelper.signDocWrapper ||
-      signDocHelper.signDocWrapper.aminoSignDoc.msgs.length !== 1 ||
-      signDocHelper.signDocWrapper.aminoSignDoc.msgs[0].type !==
-        "sign/MsgSignData"
+      wrapper?.mode !== "amino" ||
+      wrapper.aminoSignDoc.msgs.length !== 1 ||
+      wrapper.aminoSignDoc.msgs[0].type !== "sign/MsgSignData"
     ) {
-      return JSON.stringify(signDocHelper.signDocJson, undefined, 2);
+      return JSON.stringify(json, undefined, 2);
     }
 
     const decoder = new TextDecoder();
+    // Decode the base64 MsgSignData payload directly: calling the Buffer as
+    // a template tag (`Buffer.from(...)```...`) was a TS2349 defect that
+    // never produced the payload bytes. The tab shows exactly the requested
+    // payload.
     const jsonStr = decoder.decode(
-      Buffer.from(
-        signDocHelper.signDocWrapper.aminoSignDoc.msgs[0].value.data,
-        "base64"
-      )``
+      Buffer.from(wrapper.aminoSignDoc.msgs[0].value.data, "base64")
     );
     return JSON.stringify(JSON.parse(jsonStr), undefined, 2);
-  }, [signDocHelper.signDocWrapper?.aminoSignDoc.msgs, ethSignType]);
+  }, [wrapper, json, ethSignType]);
 
   return (
     <BlurBackground
       borderRadius={12}
       backgroundBlur={false}
-      containerStyle={
-        [
-          style.flatten(["border-radius-8", "overflow-hidden", "margin-y-16"]),
-          { backgroundColor: "#f6f6f6" },
-        ] as ViewStyle
-      }
+      containerStyle={[
+        style.flatten([
+          "border-radius-8",
+          "overflow-hidden",
+          "margin-y-16",
+        ]) as ViewStyle,
+        { backgroundColor: "#f6f6f6" },
+      ]}
     >
       <ScrollView
         indicatorStyle={"black"}

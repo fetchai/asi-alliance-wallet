@@ -42,7 +42,7 @@ export const CHAT_PAGE_COUNT = 30;
 let SUBSCRIPTION_SERVER, MESSAGING_SERVER;
 export let NOTYPHI_BASE_URL: string;
 
-if (process.env.NODE_ENV === "production") {
+if (process.env["NODE_ENV"] === "production") {
   SUBSCRIPTION_SERVER = "wss://messaging-server.prod.fetch-ai.com/subscription";
   MESSAGING_SERVER = "https://messaging-server.prod.fetch-ai.com/graphql";
   NOTYPHI_BASE_URL = "https://api.notyphi.com/v1";
@@ -68,7 +68,7 @@ export const GRAPHQL_URL = {
 let FETCHHUB_AGENT, DORADO_AGENT;
 let FETCHHUB_FEEDBACK, DORADO_FEEDBACK;
 
-if (process.env.NODE_ENV === "production") {
+if (process.env["NODE_ENV"] === "production") {
   FETCHHUB_AGENT =
     "agent1qvmfez9k6fycllzqc6p7telhwyzzj709n32sc5x2q0ss62ehqc3e52qgna7";
   DORADO_AGENT =

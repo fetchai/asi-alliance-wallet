@@ -1,4 +1,4 @@
-import { ChainInfoWithSuggestedOptions } from "@fetchai/wallet-types";
+import type { ChainInfoWithSuggestedOptions } from "@keplr-wallet/background";
 import { Bech32Address } from "@keplr-wallet/cosmos";
 import { ChainInfo, ModularChainInfo } from "@keplr-wallet/types";
 
@@ -351,11 +351,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/cosmoshub/images/atom.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/cosmos-hub"
         : "http://localhost:8080/chains/cosmos-hub",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/cosmos-hub"
         : "http://localhost:8080/chains/cosmos-hub",
     bip44: {
@@ -400,11 +400,11 @@ const EmbedChainInfos: (
       coinImageUrl: "https://dhj8dql1kzq2v.cloudfront.net/white/osmo.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://app.osmosis.zone"
         : "https://app.osmosis.zone",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/osmosis"
         : "http://localhost:8080/chains/osmosis",
     bip44: { coinType: 118 },
@@ -464,11 +464,11 @@ const EmbedChainInfos: (
       coinGeckoId: "osmosis",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://rpc.osmotest5.osmosis.zone"
         : "https://rpc.osmotest5.osmosis.zone",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/osmosis"
         : "http://localhost:8080/chains/osmosis",
     bip44: { coinType: 118 },
@@ -525,11 +525,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/secretnetwork/images/scrt.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/secret-network"
         : "http://localhost:8080/chains/secret-network",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/secret-network"
         : "http://localhost:8080/chains/secret-network",
     bip44: {
@@ -584,11 +584,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/akash/images/akt.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/akash"
         : "http://localhost:8080/chains/akash",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/akash"
         : "http://localhost:8080/chains/akash",
     bip44: {
@@ -633,11 +633,11 @@ const EmbedChainInfos: (
   //       "https://raw.githubusercontent.com/cosmos/chain-registry/master/mars/images/mars-icon.png",
   //   },
   //   walletUrl:
-  //     process.env.NODE_ENV === "production"
+  //     process.env["NODE_ENV"] === "production"
   //       ? "https://wallet.keplr.app/chains/mars"
   //       : "http://localhost:8080/chains/mars",
   //   walletUrlForStaking:
-  //     process.env.NODE_ENV === "production"
+  //     process.env["NODE_ENV"] === "production"
   //       ? "https://wallet.keplr.app/chains/mars"
   //       : "http://localhost:8080/chains/mars",
   //   bip44: {
@@ -692,11 +692,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/cryptoorgchain/images/cronos.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/crypto-org"
         : "http://localhost:8080/chains/crypto-org",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/crypto-org"
         : "http://localhost:8080/chains/crypto-org",
     bip44: {
@@ -754,11 +754,11 @@ const EmbedChainInfos: (
   //       "https://raw.githubusercontent.com/cosmos/chain-registry/master/starname/images/iov.png",
   //   },
   //   walletUrl:
-  //     process.env.NODE_ENV === "production"
+  //     process.env["NODE_ENV"] === "production"
   //       ? "https://wallet.keplr.app/chains/starname"
   //       : "http://localhost:8080/chains/starname",
   //   walletUrlForStaking:
-  //     process.env.NODE_ENV === "production"
+  //     process.env["NODE_ENV"] === "production"
   //       ? "https://wallet.keplr.app/chains/starname"
   //       : "http://localhost:8080/chains/starname",
   //   bip44: {
@@ -809,11 +809,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/sifchain/images/rowan.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/sifchain"
         : "http://localhost:8080/chains/sifchain",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/sifchain"
         : "http://localhost:8080/chains/sifchain",
     bip44: {
@@ -1282,11 +1282,11 @@ const EmbedChainInfos: (
       coinGeckoId: "certik",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/shentu"
         : "http://localhost:8080/chains/shentu",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/shentu"
         : "http://localhost:8080/chains/shentu",
     bip44: {
@@ -1333,11 +1333,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/irisnet/images/iris.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/irisnet"
         : "http://localhost:8080/chains/irisnet",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/irisnet"
         : "http://localhost:8080/chains/irisnet",
     bip44: {
@@ -1400,11 +1400,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/regen/images/regen.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/regen"
         : "http://localhost:8080/chains/regen",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/regen"
         : "http://localhost:8080/chains/regen",
     bip44: {
@@ -1448,11 +1448,11 @@ const EmbedChainInfos: (
       coinGeckoId: "persistence",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/persistence"
         : "http://localhost:8080/chains/persistence",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/persistence"
         : "http://localhost:8080/chains/persistence",
     bip44: {
@@ -1509,11 +1509,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/sentinel/images/dvpn.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/sentinel"
         : "http://localhost:8080/chains/sentinel",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/sentinel"
         : "http://localhost:8080/chains/sentinel",
     bip44: {
@@ -1563,11 +1563,11 @@ const EmbedChainInfos: (
       coinGeckoId: "ixo",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/ixo"
         : "http://localhost:8080/chains/ixo",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/ixo"
         : "http://localhost:8080/chains/ixo",
     bip44: {
@@ -1607,11 +1607,11 @@ const EmbedChainInfos: (
       coinGeckoId: "e-money",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/e-money"
         : "http://localhost:8080/chains/e-money",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/e-money"
         : "http://localhost:8080/chains/e-money",
     bip44: {
@@ -1733,11 +1733,11 @@ const EmbedChainInfos: (
       coinGeckoId: "agoric",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/agoric"
         : "http://localhost:8080/chains/agoric",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/agoric"
         : "http://localhost:8080/chains/agoric",
     bip44: {
@@ -1797,11 +1797,11 @@ const EmbedChainInfos: (
       coinGeckoId: "bostrom",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/bostrom"
         : "http://localhost:8080/chains/bostrom",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/bostrom"
         : "http://localhost:8080/chains/bostrom",
     bip44: {
@@ -1872,11 +1872,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/juno/images/juno.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/juno"
         : "http://localhost:8080/chains/juno",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/juno"
         : "http://localhost:8080/chains/juno",
     bip44: {
@@ -1939,11 +1939,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/stargaze/images/stars.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/stargaze"
         : "http://localhost:8080/chains/stargaze",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/stargaze"
         : "http://localhost:8080/chains/stargaze",
     bip44: {
@@ -1989,11 +1989,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/axelar/images/axl.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/axelar"
         : "http://localhost:8080/chains/axelar",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/axelar"
         : "http://localhost:8080/chains/axelar",
     bip44: {
@@ -2152,11 +2152,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/sommelier/images/somm.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/sommelier"
         : "http://localhost:8080/chains/sommelier",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/sommelier"
         : "http://localhost:8080/chains/sommelier",
     bip44: {
@@ -2202,11 +2202,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/umee/images/umee.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/umee"
         : "http://localhost:8080/chains/umee",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/umee"
         : "http://localhost:8080/chains/umee",
     bip44: {
@@ -2254,11 +2254,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/gravitybridge/images/grav.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/gravity-bridge"
         : "http://localhost:8080/chains/gravity-bridge",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/gravity-bridge"
         : "http://localhost:8080/chains/gravity-bridge",
     bip44: {
@@ -2369,11 +2369,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/stride/images/strd.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/stride"
         : "http://localhost:8080/chains/stride",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/stride"
         : "http://localhost:8080/chains/stride",
     bip44: {
@@ -2445,11 +2445,11 @@ const EmbedChainInfos: (
   //       "https://raw.githubusercontent.com/cosmos/chain-registry/master/evmos/images/evmos.png",
   //   },
   //   walletUrl:
-  //     process.env.NODE_ENV === "production"
+  //     process.env["NODE_ENV"] === "production"
   //       ? "https://wallet.keplr.app/chains/evmos"
   //       : "http://localhost:8080/chains/evmos",
   //   walletUrlForStaking:
-  //     process.env.NODE_ENV === "production"
+  //     process.env["NODE_ENV"] === "production"
   //       ? "https://wallet.keplr.app/chains/evmos"
   //       : "http://localhost:8080/chains/evmos",
   //   bip44: {
@@ -2497,11 +2497,11 @@ const EmbedChainInfos: (
       coinGeckoId: "injective-protocol",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/injective"
         : "http://localhost:8080/chains/injective",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/injective"
         : "http://localhost:8080/chains/injective",
     bip44: {
@@ -2553,11 +2553,11 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/kava/images/kava.png",
     },
     walletUrl:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/kava"
         : "http://localhost:8080/chains/kava",
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/kava"
         : "http://localhost:8080/chains/kava",
     bip44: { coinType: 459 },
@@ -2644,7 +2644,7 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/quicksilver/images/qck.png",
     },
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/quicksilver"
         : "http://localhost:8080/chains/quicksilver",
     bip44: {
@@ -2702,7 +2702,7 @@ const EmbedChainInfos: (
         "https://raw.githubusercontent.com/cosmos/chain-registry/master/terra2/images/luna.png",
     },
     walletUrlForStaking:
-      process.env.NODE_ENV === "production"
+      process.env["NODE_ENV"] === "production"
         ? "https://wallet.keplr.app/chains/terra"
         : "http://localhost:8080/chains/terra",
     bip44: {
@@ -3252,6 +3252,194 @@ const EmbedChainInfos: (
   // },
 ];
 
+// The extension uses this metadata to link Cardano transactions to an explorer.
+type CardanoChainInfo = ChainInfo & {
+  readonly txExplorer: { readonly name: string; readonly txUrl: string };
+};
+
+export const CardanoChainInfos: CardanoChainInfo[] = [
+  // Cardano Mainnet
+  {
+    rpc: "https://api.koios.rest/api/v1",
+    rest: "https://api.koios.rest/api/v1",
+    chainId: "cardano-mainnet",
+    chainName: "Cardano Mainnet",
+    stakeCurrency: {
+      coinDenom: "ADA",
+      coinMinimalDenom: "lovelace",
+      coinDecimals: 6,
+      coinGeckoId: "cardano",
+      coinImageUrl:
+        "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+    },
+    bip44: {
+      coinType: 1815,
+    },
+    bech32Config: {
+      bech32PrefixAccAddr: "addr",
+      bech32PrefixAccPub: "addrpub",
+      bech32PrefixValAddr: "stake",
+      bech32PrefixValPub: "stakepub",
+      bech32PrefixConsAddr: "",
+      bech32PrefixConsPub: "",
+    },
+    currencies: [
+      {
+        coinDenom: "ADA",
+        coinMinimalDenom: "lovelace",
+        coinDecimals: 6,
+        coinGeckoId: "cardano",
+        coinImageUrl:
+          "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+      },
+    ],
+    feeCurrencies: [
+      {
+        coinDenom: "ADA",
+        coinMinimalDenom: "lovelace",
+        coinDecimals: 6,
+        coinGeckoId: "cardano",
+        coinImageUrl:
+          "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+        gasPriceStep: {
+          // Cardano doesn't have "gas price" semantics like Cosmos/EVM.
+          // We use the unified feeConfig pipeline in the UI, and our Cardano simulate() returns
+          // the estimated fee in lovelace as `gasUsed`. Setting gasPriceStep=1 makes feeConfig
+          // treat that value as the final fee (lovelace) without scaling.
+          low: 1,
+          average: 1,
+          high: 1,
+        },
+      },
+    ],
+    features: ["cardano"],
+    chainSymbolImageUrl:
+      "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+    txExplorer: {
+      name: "Cardanoscan",
+      txUrl: "https://cardanoscan.io/transaction/{txHash}",
+    },
+  },
+  // Cardano Testnet (Preview)
+  {
+    rpc: "https://preview.koios.rest/api/v1",
+    rest: "https://preview.koios.rest/api/v1",
+    chainId: "cardano-preview",
+    chainName: "Cardano Preview",
+    stakeCurrency: {
+      coinDenom: "tADA",
+      coinMinimalDenom: "lovelace",
+      coinDecimals: 6,
+      coinGeckoId: "cardano",
+      coinImageUrl:
+        "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+    },
+    bip44: {
+      coinType: 1815,
+    },
+    bech32Config: {
+      bech32PrefixAccAddr: "addr_test",
+      bech32PrefixAccPub: "addr_testpub",
+      bech32PrefixValAddr: "stake_test",
+      bech32PrefixValPub: "stake_testpub",
+      bech32PrefixConsAddr: "",
+      bech32PrefixConsPub: "",
+    },
+    currencies: [
+      {
+        coinDenom: "tADA",
+        coinMinimalDenom: "lovelace",
+        coinDecimals: 6,
+        coinGeckoId: "cardano",
+        coinImageUrl:
+          "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+      },
+    ],
+    feeCurrencies: [
+      {
+        coinDenom: "tADA",
+        coinMinimalDenom: "lovelace",
+        coinDecimals: 6,
+        coinGeckoId: "cardano",
+        coinImageUrl:
+          "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+        gasPriceStep: {
+          low: 1,
+          average: 1,
+          high: 1,
+        },
+      },
+    ],
+    features: ["cardano"],
+    chainSymbolImageUrl:
+      "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+    isTestnet: true,
+    txExplorer: {
+      name: "Cardanoscan",
+      txUrl: "https://preview.cardanoscan.io/transaction/{txHash}",
+    },
+  },
+  // Cardano Testnet (Preprod)
+  {
+    rpc: "https://preprod.koios.rest/api/v1",
+    rest: "https://preprod.koios.rest/api/v1",
+    chainId: "cardano-preprod",
+    chainName: "Cardano Preprod",
+    stakeCurrency: {
+      coinDenom: "tADA",
+      coinMinimalDenom: "lovelace",
+      coinDecimals: 6,
+      coinGeckoId: "cardano",
+      coinImageUrl:
+        "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+    },
+    bip44: {
+      coinType: 1815,
+    },
+    bech32Config: {
+      bech32PrefixAccAddr: "addr_test",
+      bech32PrefixAccPub: "addr_testpub",
+      bech32PrefixValAddr: "stake_test",
+      bech32PrefixValPub: "stake_testpub",
+      bech32PrefixConsAddr: "",
+      bech32PrefixConsPub: "",
+    },
+    currencies: [
+      {
+        coinDenom: "tADA",
+        coinMinimalDenom: "lovelace",
+        coinDecimals: 6,
+        coinGeckoId: "cardano",
+        coinImageUrl:
+          "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+      },
+    ],
+    feeCurrencies: [
+      {
+        coinDenom: "tADA",
+        coinMinimalDenom: "lovelace",
+        coinDecimals: 6,
+        coinGeckoId: "cardano",
+        coinImageUrl:
+          "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+        gasPriceStep: {
+          low: 1,
+          average: 1,
+          high: 1,
+        },
+      },
+    ],
+    features: ["cardano"],
+    chainSymbolImageUrl:
+      "https://assets.coingecko.com/coins/images/975/thumb/cardano.png",
+    isTestnet: true,
+    txExplorer: {
+      name: "Cardanoscan",
+      txUrl: "https://preprod.cardanoscan.io/transaction/{txHash}",
+    },
+  },
+];
+
 // The origins that are able to pass any permission that external webpages can have.
 export const PrivilegedOrigins: string[] = [
   "https://wallet.keplr.app",
@@ -3279,8 +3467,10 @@ export enum TXNTYPE {
   createSecret20ViewingKey = "createSecret20ViewingKey",
 }
 
-if (process.env.NODE_ENV !== "production") {
+if (process.env["NODE_ENV"] !== "production") {
   EmbedChainInfos.push(LOCAL_TEST_NETWORK_CONFIG, REMOTE_TEST_NETWORK_CONFIG);
 }
+
+EmbedChainInfos.push(...CardanoChainInfos);
 
 export { EmbedChainInfos };

@@ -5,6 +5,7 @@ import {
   renderGenericMsgGrant,
   renderMsgBeginRedelegate,
   renderMsgDelegate,
+  RequestedMessageContext,
   renderMsgExecuteContract,
   renderMsgInstantiateContract,
   renderMsgRevoke,
@@ -46,7 +47,8 @@ import { StakeAuthorization } from "@keplr-wallet/proto-types/cosmos/staking/v1b
 export function renderDirectMessage(
   msg: AnyWithUnpacked,
   currencies: Currency[],
-  intl: IntlShape
+  intl: IntlShape,
+  requestedContext?: RequestedMessageContext
 ) {
   try {
     if (msg instanceof UnknownMessage) {
@@ -122,7 +124,8 @@ export function renderDirectMessage(
             instantiateContractMsg.admin,
             instantiateContractMsg.codeId,
             instantiateContractMsg.label,
-            JSON.parse(Buffer.from(instantiateContractMsg.msg).toString())
+            JSON.parse(Buffer.from(instantiateContractMsg.msg).toString()),
+            requestedContext
           );
         }
         case "/cosmwasm.wasm.v1.MsgExecuteContract": {
@@ -133,7 +136,8 @@ export function renderDirectMessage(
             executeContractMsg.funds,
             undefined,
             executeContractMsg.contract,
-            JSON.parse(Buffer.from(executeContractMsg.msg).toString())
+            JSON.parse(Buffer.from(executeContractMsg.msg).toString()),
+            requestedContext
           );
         }
         case "/cosmos.authz.v1beta1.MsgGrant": {

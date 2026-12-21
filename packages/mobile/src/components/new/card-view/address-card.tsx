@@ -136,43 +136,39 @@ export const AddressInputCard: FunctionComponent<{
         <BlurBackground
           borderRadius={12}
           blurIntensity={16}
-          containerStyle={
-            [
-              style.flatten(
-                [
-                  "padding-x-18",
-                  "padding-y-12",
-                  "flex-row",
-                  "border-width-1",
-                  "border-color-gray-100",
-                ],
-                [
-                  isFocused && "border-color-sky-focus",
-                  errorText ? "border-color-red-250" : undefined,
-                ]
-              ),
-              backgroundContainerStyle,
-            ] as ViewStyle
-          }
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten(
+              [
+                "padding-x-18",
+                "padding-y-12",
+                "flex-row",
+                "border-width-1",
+                "border-color-gray-100",
+              ],
+              [
+                isFocused && "border-color-sky-focus",
+                errorText ? "border-color-red-250" : undefined,
+              ]
+            ),
+            backgroundContainerStyle,
+          ])}
         >
           <View
             style={style.flatten(["flex-3", "justify-center"]) as ViewStyle}
           >
             <TextInput
               placeholderTextColor={style.flatten(["color-gray-300"]).color}
-              style={
-                [
-                  style.flatten(["body3", "color-dark", "padding-0"]),
-                  Platform.select({
-                    ios: {},
-                    android: {
-                      // On android, the text input's height does not equals to the line height by strange.
-                      // To fix this problem, set the height explicitly.
-                      height: 19,
-                    },
-                  }),
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<ViewStyle>([
+                style.flatten(["body3", "color-dark", "padding-0"]),
+                Platform.select({
+                  ios: {},
+                  android: {
+                    // On android, the text input's height does not equals to the line height by strange.
+                    // To fix this problem, set the height explicitly.
+                    height: 19,
+                  },
+                }),
+              ])}
               keyboardType={
                 Platform.OS === "ios" ? "ascii-capable" : "visible-password"
               }

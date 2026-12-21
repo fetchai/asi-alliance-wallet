@@ -110,7 +110,7 @@ export class TokenERC20Service {
 
     const appCurrency = (await this.interactionService.waitApprove(
       env,
-      `/setting/token/add`,
+      `/more/token/add`,
       "suggest-token-erc20",
       params
     )) as AppCurrency;

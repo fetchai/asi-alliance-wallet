@@ -50,8 +50,8 @@ const handleGetEnabledChainIdentifiersMsg: (
 const handleToggleChainsMsg: (
   service: ChainsUIService
 ) => InternalHandler<ToggleChainsMsg> = (service) => {
-  return (_, msg) => {
-    service.toggleChain(msg.vaultId, ...msg.chainIds);
+  return async (_, msg) => {
+    await service.toggleChain(msg.vaultId, ...msg.chainIds);
     return service.enabledChainIdentifiersForVault(msg.vaultId) as string[];
   };
 };
@@ -59,8 +59,8 @@ const handleToggleChainsMsg: (
 const handleEnableChainsMsg: (
   service: ChainsUIService
 ) => InternalHandler<EnableChainsMsg> = (service) => {
-  return (_, msg) => {
-    service.enableChain(msg.vaultId, ...msg.chainIds);
+  return async (_, msg) => {
+    await service.enableChain(msg.vaultId, ...msg.chainIds);
     return service.enabledChainIdentifiersForVault(msg.vaultId) as string[];
   };
 };
@@ -68,8 +68,8 @@ const handleEnableChainsMsg: (
 const handleDisableChainsMsg: (
   service: ChainsUIService
 ) => InternalHandler<DisableChainsMsg> = (service) => {
-  return (_, msg) => {
-    service.disableChain(msg.vaultId, ...msg.chainIds);
+  return async (_, msg) => {
+    await service.disableChain(msg.vaultId, ...msg.chainIds);
     return service.enabledChainIdentifiersForVault(msg.vaultId) as string[];
   };
 };

@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useState } from "react";
 import { observer } from "mobx-react-lite";
+import { formatFeeAmount } from "utils/format/format";
 import { IFeeConfig, IGasConfig } from "@keplr-wallet/hooks";
 import { Text, View, ViewStyle } from "react-native";
 import { useStore } from "stores/index";
@@ -9,7 +10,6 @@ import { KeplrSignOptions } from "@keplr-wallet/types";
 import { IconButton } from "components/new/button/icon";
 import { GearIcon } from "components/new/icon/gear-icon";
 import { TransactionFeeModel } from "components/new/fee-modal/transection-fee-modal";
-import { formatFeeAmount } from "utils/format/format";
 
 export const FeeInSign: FunctionComponent<{
   isInternal: boolean;
@@ -27,15 +27,14 @@ export const FeeInSign: FunctionComponent<{
 
   const preferNoSetFee = signOptions?.preferNoSetFee ?? false;
 
+  const chain = chainStore.getChain(feeConfig.chainId);
+  const stakeCurrency = chain.stakeCurrency;
   const fee =
     feeConfig.fee ??
-    new CoinPretty(
-      chainStore.getChain(feeConfig.chainId).stakeCurrency,
-      new Dec("0")
-    );
-  const price = priceStore.calculatePrice(fee);
+    (stakeCurrency ? new CoinPretty(stakeCurrency, new Dec("0")) : undefined);
+  const price = fee ? priceStore.calculatePrice(fee) : undefined;
 
-  const isEvm = chainStore.current.features?.includes("evm") ?? false;
+  const isEvm = chain.features?.includes("evm") ?? false;
 
   // If the signing request is from internal and the "preferNoSetFee" option is set,
   // prevent the user to edit the fee.
@@ -60,28 +59,22 @@ export const FeeInSign: FunctionComponent<{
               Transaction fee:
             </Text>
             <View
-              style={
-                [
-                  style.flatten([
-                    "flex-row",
-                    "items-center",
-                    "flex-1",
-                    "justify-end",
-                  ]),
-                ] as ViewStyle
-              }
+              style={style.flatten([
+                "flex-row",
+                "items-center",
+                "flex-1",
+                "justify-end",
+              ])}
             >
               <Text
                 numberOfLines={1}
                 style={
-                  [
-                    style.flatten([
-                      "body3",
-                      "color-dark",
-                      "margin-x-6",
-                      "flex-shrink-1",
-                    ]),
-                  ] as ViewStyle
+                  style.flatten([
+                    "body3",
+                    "color-dark",
+                    "margin-x-6",
+                    "flex-shrink-1",
+                  ]) as ViewStyle
                 }
               >
                 {formatFeeAmount(
@@ -161,7 +154,7 @@ export const FeeInSign: FunctionComponent<{
                 ]) as ViewStyle
               }
             >
-              {formatFeeAmount(fee, isEvm)}
+              {fee ? formatFeeAmount(fee, isEvm) : "—"}
             </Text>
             {price ? (
               <Text
@@ -170,7 +163,6 @@ export const FeeInSign: FunctionComponent<{
                     "body3",
                     "color-gray-300",
                     "margin-left-1",
-                    "text-right",
                   ]) as ViewStyle
                 }
               >

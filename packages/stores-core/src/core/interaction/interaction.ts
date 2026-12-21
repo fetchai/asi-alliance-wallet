@@ -196,10 +196,42 @@ export class InteractionStore implements InteractionForegroundHandler {
     options: {
       preDelay?: number;
       postDelay?: number;
+      requireCompletion?: boolean;
     } = {}
   ) {
     if (typeof ids === "string") {
       ids = [ids];
+    }
+
+    if (options.requireCompletion) {
+      if (ids.length === 0) {
+        throw new Error("Approval request is no longer pending");
+      }
+      const attempted: string[] = [];
+      try {
+        if (options.preDelay && options.preDelay > 0) {
+          yield this.delay(options.preDelay);
+        }
+        for (const id of new Set(ids)) {
+          if (!this.getData(id) || this.isObsoleteInteraction(id)) {
+            throw new Error("Approval request is no longer pending");
+          }
+          this.markAsObsolete(id, true);
+          attempted.push(id);
+          yield this.msgRequester.sendMessage(
+            BACKGROUND_PORT,
+            new ApproveInteractionV2Msg(id, result, true)
+          );
+        }
+        if (options.postDelay == null || options.postDelay > 0) {
+          yield this.delay(options.postDelay ?? 50);
+        }
+        yield afterFn(this.hasOtherData(attempted));
+      } finally {
+        this.removeData(attempted);
+      }
+      this.proceedToNextInteraction();
+      return;
     }
 
     const fresh: string[] = [];
@@ -236,11 +268,13 @@ export class InteractionStore implements InteractionForegroundHandler {
     }
     yield afterFn(this.hasOtherData(ids));
     this.removeData(ids);
+    this.proceedToNextInteraction();
+  }
 
-    if (this.afterInteraction) {
-      const next = this.data[0];
-      this.afterInteraction(next);
-    }
+  proceedToNextInteraction(): boolean {
+    const next = this.data[0];
+    this.afterInteraction?.(next);
+    return next !== undefined;
   }
 
   /**

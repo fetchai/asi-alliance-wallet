@@ -6,10 +6,9 @@ import { HeaderBackButtonIcon } from "./icon";
 import { IconButton } from "components/new/button/icon";
 import { HeaderBackButtonProps } from "@react-navigation/elements";
 
-export const HeaderLeftButton: FunctionComponent<HeaderBackButtonProps> = ({
-  children,
-  onPress,
-}) => {
+export const HeaderLeftButton: FunctionComponent<
+  React.PropsWithChildren<HeaderBackButtonProps>
+> = ({ children, onPress }) => {
   const style = useStyle();
 
   return (
@@ -24,10 +23,12 @@ export const HeaderLeftButton: FunctionComponent<HeaderBackButtonProps> = ({
   );
 };
 
-export const HeaderRightButton: FunctionComponent<{
-  onPress?: () => void;
-  style?: ViewStyle;
-}> = ({ children, style: propStyle, onPress }) => {
+export const HeaderRightButton: FunctionComponent<
+  React.PropsWithChildren<{
+    onPress?: () => void;
+    style?: ViewStyle;
+  }>
+> = ({ children, style: propStyle, onPress }) => {
   const style = useStyle();
 
   return (

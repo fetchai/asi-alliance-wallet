@@ -1,5 +1,11 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
-import { Text, TouchableOpacity, View, ViewStyle } from "react-native";
+import {
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  ViewStyle,
+} from "react-native";
 import { useStyle } from "styles/index";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { ChipButton } from "components/new/chip";
@@ -342,23 +348,21 @@ export const AccountSection: FunctionComponent<{
       <BlurBackground
         borderRadius={14}
         backgroundBlur={false}
-        containerStyle={
-          [
-            style.flatten([
-              "flex-row",
-              "justify-between",
-              "items-center",
-              "margin-top-24",
-              "margin-bottom-12",
-              "padding-x-16",
-              "padding-y-12",
-              "border-width-1",
-              "border-color-gray-100",
-              "background-color-gray-5",
-            ]),
-            containerStyle,
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten([
+            "flex-row",
+            "justify-between",
+            "items-center",
+            "margin-top-24",
+            "margin-bottom-12",
+            "padding-x-16",
+            "padding-y-12",
+            "border-width-1",
+            "border-color-gray-100",
+            "background-color-gray-5",
+          ]),
+          containerStyle,
+        ])}
       >
         {isAccountLoading ? (
           <Skeleton
@@ -541,13 +545,24 @@ export const AccountSection: FunctionComponent<{
         keyRingStore={keyRingStore}
         close={() => setChangeWalletModal(false)}
         onChangeAccount={async (keyInfo) => {
-          if (keyInfo.id) {
+          if (keyRingStore.keyInfos.some((x) => x.id === keyInfo.id)) {
             loadingScreen.setIsLoading(true);
-            await keyRingStore.selectKeyRing(keyInfo.id);
-            loadingScreen.setIsLoading(false);
-            analyticsStore.logEvent("change_account_name_click", {
-              pageName: "Home",
-            });
+            try {
+              await keyRingStore.selectKeyRing(keyInfo.id);
+              analyticsStore.logEvent("change_account_name_click", {
+                pageName: "Home",
+              });
+            } catch (error) {
+              Toast.show({
+                type: "error",
+                text1:
+                  error instanceof Error
+                    ? error.message
+                    : "Unable to switch wallet",
+              });
+            } finally {
+              loadingScreen.setIsLoading(false);
+            }
           }
         }}
         onEditAccount={() => {

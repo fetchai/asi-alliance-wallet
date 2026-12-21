@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useEffect } from "react";
 
+import { startMobileNetworkSurfacesSync } from "utils/network-surfaces-sync";
 import { createRootStore, RootStore } from "./root";
 
 const storeContext = React.createContext<RootStore | null>(null);
@@ -24,8 +25,11 @@ function getRootStore(): RootStore {
   return rootStore;
 }
 
-export const StoreProvider: FunctionComponent = ({ children }) => {
+export const StoreProvider: FunctionComponent<React.PropsWithChildren> = ({
+  children,
+}) => {
   const stores = getRootStore();
+  useEffect(() => startMobileNetworkSurfacesSync(stores.chainStore), [stores]);
 
   useEffect(() => {
     return () => {

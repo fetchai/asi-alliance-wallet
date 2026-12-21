@@ -1,0 +1,57 @@
+{
+  "password_change": "The wallet and selected entries were re-encrypted using the fixture password while preserving the original plaintext, KDF parameters, and IV. The MACs were recomputed using the legacy Crypto implementation in ../crypto.ts.",
+  "fixtures": {
+    "v0.25.9.json": {
+      "original_sha256": "8bff56d429d6cc06af72caa9e8709817b6fced23cd3bc599ee978fff9b3e8cc2",
+      "sha256": "b4ccc075246ad0d1052397dbe721b710f4e69034fbae884e9681d286583fd46f"
+    },
+    "v0.26.0.json": {
+      "original_sha256": "453aaaca2cc6639b4899d64fb7ec25fdd821816072f976372691615df47b052c",
+      "sha256": "42c8d07469ed59367d410ed400cb409106c42885c302e4e988bfac0b84db1995"
+    }
+  },
+  "sources": [
+    {
+      "release": "v0.25.9",
+      "sha": "51d3bf2a10ef7e92f163b614e836ad450edecb87",
+      "path": "packages/background/src/keyring/crypto.ts",
+      "blob": "492655c9eb7ba87d4a87d2d0be75768b9e0a987d",
+      "sha256": "fc543bdba63639bd24c89579f6d608451c220ddcccb958a17739ba41c92e1376"
+    },
+    {
+      "release": "v0.25.9",
+      "sha": "51d3bf2a10ef7e92f163b614e836ad450edecb87",
+      "path": "packages/background/src/keyring/types.ts",
+      "blob": "53c722cb8dd6e2058d2114b290f2b541ce6dd538",
+      "sha256": "5ae71f12c7adb2548611ded4fd23f0b160569c513761c6529a7807f3f3604131"
+    },
+    {
+      "release": "v0.25.9",
+      "sha": "51d3bf2a10ef7e92f163b614e836ad450edecb87",
+      "path": "packages/background/src/keyring/keyring.ts",
+      "blob": "a6e715918b5957936a2a091cfab386af157e9c9e",
+      "sha256": "687037813cb7d2d7c47b9a1df51954ef068add435184a4e8de0ea32af954e2a9"
+    },
+    {
+      "release": "v0.26.0",
+      "sha": "e921d5eb91e388081c05199b53945fd1200eb030",
+      "path": "packages/background/src/keyring/crypto.ts",
+      "blob": "492655c9eb7ba87d4a87d2d0be75768b9e0a987d",
+      "sha256": "fc543bdba63639bd24c89579f6d608451c220ddcccb958a17739ba41c92e1376"
+    },
+    {
+      "release": "v0.26.0",
+      "sha": "e921d5eb91e388081c05199b53945fd1200eb030",
+      "path": "packages/background/src/keyring/types.ts",
+      "blob": "53c722cb8dd6e2058d2114b290f2b541ce6dd538",
+      "sha256": "5ae71f12c7adb2548611ded4fd23f0b160569c513761c6529a7807f3f3604131"
+    },
+    {
+      "release": "v0.26.0",
+      "sha": "e921d5eb91e388081c05199b53945fd1200eb030",
+      "path": "packages/background/src/keyring/keyring.ts",
+      "blob": "a6e715918b5957936a2a091cfab386af157e9c9e",
+      "sha256": "687037813cb7d2d7c47b9a1df51954ef068add435184a4e8de0ea32af954e2a9"
+    }
+  ]
+}

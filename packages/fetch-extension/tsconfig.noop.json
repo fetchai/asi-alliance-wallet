@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "skipLibCheck": false
+  },
+  "exclude": [
+    "node_modules",
+    "build",
+    "src/**/*.stories.*",
+    "src/**/*.spec.*",
+    "src/**/*.test.*"
+  ]
+}

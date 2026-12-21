@@ -1,5 +1,6 @@
 import { Router } from "@keplr-wallet/router";
 import { KeyRingService } from "./service";
+import type { LedgerService } from "../ledger";
 import {
   GetIsLockedMsg,
   GetKeyRingStatusMsg,
@@ -9,6 +10,7 @@ import {
   NewLedgerKeyMsg,
   NewPrivateKeyKeyMsg,
   AppendLedgerKeyAppMsg,
+  InitializeEthereumLedgerKeyMsg,
   LockKeyRingMsg,
   UnlockKeyRingMsg,
   SelectKeyRingMsg,
@@ -27,11 +29,18 @@ import {
   SearchKeyRingsMsg,
   AppendLedgerExtendedKeysMsg,
   SwitchAccountMsg,
+  DecideAccountSwitchMsg,
+  GetAccountSwitchStateMsg,
+  EnsureCompatibleAccountNetworkMsg,
 } from "./messages";
 import { ROUTE } from "./constants";
 import { getHandler } from "./handler";
 
-export function init(router: Router, service: KeyRingService): void {
+export function init(
+  router: Router,
+  service: KeyRingService,
+  ledgerService?: LedgerService
+): void {
   router.registerMessage(GetIsLockedMsg);
   router.registerMessage(GetKeyRingStatusMsg);
   router.registerMessage(GetKeyRingStatusOnlyMsg);
@@ -42,6 +51,7 @@ export function init(router: Router, service: KeyRingService): void {
   router.registerMessage(NewKeystoneKeyMsg);
   router.registerMessage(NewPrivateKeyKeyMsg);
   router.registerMessage(AppendLedgerKeyAppMsg);
+  router.registerMessage(InitializeEthereumLedgerKeyMsg);
   router.registerMessage(AppendLedgerExtendedKeysMsg);
   router.registerMessage(LockKeyRingMsg);
   router.registerMessage(UnlockKeyRingMsg);
@@ -57,7 +67,10 @@ export function init(router: Router, service: KeyRingService): void {
   router.registerMessage(ShowSensitiveLegacyKeyRingDataMsg);
   router.registerMessage(ExportKeyRingVaultsMsg);
   router.registerMessage(SwitchAccountMsg);
+  router.registerMessage(DecideAccountSwitchMsg);
+  router.registerMessage(GetAccountSwitchStateMsg);
+  router.registerMessage(EnsureCompatibleAccountNetworkMsg);
   router.registerMessage(SearchKeyRingsMsg);
 
-  router.addHandler(ROUTE, getHandler(service));
+  router.addHandler(ROUTE, getHandler(service, ledgerService));
 }

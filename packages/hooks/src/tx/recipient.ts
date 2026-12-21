@@ -246,6 +246,17 @@ export class RecipientConfig
     }
 
     const chainInfo = this.chainGetter.getChain(this.chainId);
+    if (chainInfo.features?.includes("cardano")) {
+      try {
+        validateCardanoRecipient(rawRecipient, chainInfo.chainId);
+        return;
+      } catch {
+        return new InvalidBech32Error(
+          "Invalid Cardano payment address for network"
+        );
+      }
+    }
+
     const isEvm =
       (chainInfo.features?.includes("eth-key-sign") &&
         chainInfo.features?.includes("eth-address-gen") &&
@@ -316,3 +327,27 @@ export const useRecipientConfig = (
 
   return config;
 };
+
+/** Payment addresses only; bech32 checksum and header network are both checked. */
+export function validateCardanoRecipient(
+  address: string,
+  chainId: string
+): void {
+  const expectedNetwork = chainId === "cardano-mainnet" ? 1 : 0;
+  const decoded = Bech32Address.fromBech32(
+    address.trim(),
+    expectedNetwork ? "addr" : "addr_test",
+    1023
+  );
+  const kind = decoded.address[0] >> 4;
+  const network = decoded.address[0] & 15;
+  if (
+    network !== expectedNetwork ||
+    !(
+      (kind <= 3 && decoded.address.length === 57) ||
+      (kind >= 4 && kind <= 5 && decoded.address.length >= 32) ||
+      (kind >= 6 && kind <= 7 && decoded.address.length === 29)
+    )
+  )
+    throw new Error("Enter a valid payment address for this Cardano network");
+}

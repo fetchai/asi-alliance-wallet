@@ -1,0 +1,48 @@
+diff --git a/es/Popover.d.ts b/es/Popover.d.ts
+--- a/es/Popover.d.ts
++++ b/es/Popover.d.ts
+@@ -10,7 +10,7 @@
+   | ((props: PopoverChildrenRenderProps) => React.ReactNode)
+   | React.ReactNode;
+ 
+-export interface PopoverProps extends React.HTMLAttributes<HTMLElement> {
++export interface PopoverProps extends Omit<React.HTMLAttributes<HTMLElement>, 'children'> {
+   [key: string]: any;
+   isOpen?: boolean;
+   toggle?: React.MouseEventHandler<any> | (() => void);
+diff --git a/lib/Popover.d.ts b/lib/Popover.d.ts
+--- a/lib/Popover.d.ts
++++ b/lib/Popover.d.ts
+@@ -10,7 +10,7 @@
+   | ((props: PopoverChildrenRenderProps) => React.ReactNode)
+   | React.ReactNode;
+ 
+-export interface PopoverProps extends React.HTMLAttributes<HTMLElement> {
++export interface PopoverProps extends Omit<React.HTMLAttributes<HTMLElement>, 'children'> {
+   [key: string]: any;
+   isOpen?: boolean;
+   toggle?: React.MouseEventHandler<any> | (() => void);
+diff --git a/es/Tooltip.d.ts b/es/Tooltip.d.ts
+--- a/es/Tooltip.d.ts
++++ b/es/Tooltip.d.ts
+@@ -11,7 +11,7 @@
+   | React.ReactNode;
+ 
+ export interface UncontrolledTooltipProps
+-  extends React.HTMLAttributes<HTMLElement> {
++  extends Omit<React.HTMLAttributes<HTMLElement>, 'children'> {
+   [key: string]: any;
+   target: string | HTMLElement | React.RefObject<HTMLElement>;
+   container?: string | HTMLElement | React.RefObject<HTMLElement>;
+diff --git a/lib/Tooltip.d.ts b/lib/Tooltip.d.ts
+--- a/lib/Tooltip.d.ts
++++ b/lib/Tooltip.d.ts
+@@ -11,7 +11,7 @@
+   | React.ReactNode;
+ 
+ export interface UncontrolledTooltipProps
+-  extends React.HTMLAttributes<HTMLElement> {
++  extends Omit<React.HTMLAttributes<HTMLElement>, 'children'> {
+   [key: string]: any;
+   target: string | HTMLElement | React.RefObject<HTMLElement>;
+   container?: string | HTMLElement | React.RefObject<HTMLElement>;

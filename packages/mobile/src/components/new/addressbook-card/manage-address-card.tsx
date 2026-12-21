@@ -1,6 +1,6 @@
 import React, { FunctionComponent } from "react";
 import { CardModal } from "modals/card";
-import { Text, View, ViewStyle } from "react-native";
+import { StyleSheet, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { IconButton } from "components/new/button/icon";
 import { EditIcon } from "../icon/edit";
@@ -39,12 +39,10 @@ export const ManageAddressCardModel: FunctionComponent<{
           borderRadius={12}
           backgroundBlur={false}
           blurIntensity={0}
-          containerStyle={
-            [
-              style.flatten(["margin-bottom-6"]),
-              { backgroundColor: "#f6f6f6" },
-            ] as ViewStyle
-          }
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["margin-bottom-6"]),
+            { backgroundColor: "#f6f6f6" },
+          ])}
         >
           <RectButton
             onPress={() => {
@@ -86,7 +84,9 @@ export const ManageAddressCardModel: FunctionComponent<{
           borderRadius={12}
           backgroundBlur={false}
           blurIntensity={0}
-          containerStyle={[{ backgroundColor: "#f6f6f6" }] as ViewStyle}
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            { backgroundColor: "#f6f6f6" },
+          ])}
         >
           <RectButton
             onPress={() => {

@@ -1,4 +1,10 @@
-import React, { FunctionComponent, useEffect, useMemo, useState } from "react";
+import React, {
+  FunctionComponent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { useStore } from "../../stores";
 
@@ -24,7 +30,33 @@ import { isPureEvmChain } from "@utils/filters";
 import { SendPhase1 } from "./send-phase-1";
 import { SendPhase2 } from "./send-phase-2";
 import { CoinPretty, Int } from "@keplr-wallet/unit";
+import { CardanoSendPage } from "./cardano-send";
+
 export const SendPage: FunctionComponent = observer(() => {
+  const { chainStore, keyRingStore } = useStore();
+  const capturedIntent =
+    useRef<React.ComponentProps<typeof CardanoSendPage>["requestedIntent"]>();
+  if (
+    !capturedIntent.current &&
+    chainStore.current.features?.includes("cardano")
+  ) {
+    const path = keyRingStore.selectedKeyInfo?.insensitive?.["bip44Path"];
+    capturedIntent.current = {
+      chainId: chainStore.current.chainId,
+      vaultId: keyRingStore.selectedKeyInfo?.id,
+      accountIndex:
+        path && typeof path === "object" ? path["account"] : undefined,
+    };
+  }
+  const intent = capturedIntent.current;
+  return intent ? (
+    <CardanoSendPage requestedIntent={intent} />
+  ) : (
+    <GenericSendPage />
+  );
+});
+
+const GenericSendPage: FunctionComponent = observer(() => {
   const [isNext, setIsNext] = useState(false);
   const [fromPhase1, setFromPhase1] = useState(true);
 

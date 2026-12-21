@@ -13,7 +13,7 @@ export const WalletConnectApprovalModal: FunctionComponent<{
   close: () => void;
   id: string;
   data: PermissionData;
-}> = ({ isOpen, id, data }) => {
+}> = ({ isOpen, close, id, data }) => {
   const { permissionStore, walletConnectStore } = useStore();
 
   const session = useMemo(() => {
@@ -23,19 +23,19 @@ export const WalletConnectApprovalModal: FunctionComponent<{
 
     return walletConnectStore.getSession(
       WCMessageRequester.getSessionIdFromVirtualURL(data.origins[0])
-    )!;
+    );
   }, [data.origins, walletConnectStore]);
-
-  const appName = session.peerMeta?.name || session.peerMeta?.url || "unknown";
 
   const style = useStyle();
 
-  if (!isOpen) {
+  if (!isOpen || !session) {
     return null;
   }
 
+  const appName = session.peerMeta?.name || session.peerMeta?.url || "unknown";
+
   return (
-    <CardModal isOpen={isOpen} title="Wallet Connect">
+    <CardModal isOpen={isOpen} title="Wallet Connect" close={close}>
       <WCAppLogoAndName
         containerStyle={style.flatten(["margin-y-20"]) as ViewStyle}
         peerMeta={session.peerMeta}
@@ -63,16 +63,17 @@ export const WalletConnectApprovalModal: FunctionComponent<{
           text="Reject"
           mode="outline"
           color="danger"
-          onPress={() => {
-            permissionStore.rejectPermissionWithProceedNext(id, () => {});
-          }}
+          onPress={close}
         />
         <View style={style.get("width-page-pad") as ViewStyle} />
         <Button
           containerStyle={style.get("flex-1")}
           text="Approve"
           onPress={() => {
-            permissionStore.approvePermissionWithProceedNext(id, () => {});
+            void permissionStore.approvePermissionWithProceedNext(
+              id,
+              () => undefined
+            );
           }}
         />
       </View>

@@ -4,6 +4,7 @@ import React, { FunctionComponent, PropsWithChildren } from "react";
 import { useIntl } from "react-intl";
 import { useNavigate } from "react-router";
 import { useConfirm } from "@components/confirm";
+import { useNotification } from "@components/notification";
 import { messageAndGroupListenerUnsubscribe } from "@graphQL/messages-api";
 import { useStore } from "../../stores";
 import style from "./chain-list.module.scss";
@@ -19,39 +20,49 @@ const ChainElement: FunctionComponent<
   const intl = useIntl();
 
   const confirm = useConfirm();
+  const notification = useNotification();
 
   return (
     <div
       className={classnames({
         [style["chainName"]]: true,
-        selected: chainInfo.chainId === chainStore.current.chainId,
+        selected: chainInfo.chainId === chainStore.selectedChainId,
       })}
       onClick={() => {
         let properties = {};
-        if (chainInfo.chainId !== chainStore.current.chainId) {
+        if (chainInfo.chainId !== chainStore.selectedChainId) {
           properties = {
-            chainId: chainStore.current.chainId,
-            chainName: chainStore.current.chainName,
+            chainId: chainStore.selectedChainId,
+            chainName:
+              chainStore.current.chainId === chainStore.selectedChainId
+                ? chainStore.current.chainName
+                : chainStore.selectedChainId,
             toChainId: chainInfo.chainId,
             toChainName: chainInfo.chainName,
           };
         }
-        chainStore.selectChain(chainInfo.chainId);
-        chainStore.saveLastViewChainId();
-        chatStore.userDetailsStore.resetUser();
-        proposalStore.resetProposals();
-        chatStore.messagesStore.resetChatList();
-        chatStore.messagesStore.setIsChatSubscriptionActive(false);
-        messageAndGroupListenerUnsubscribe();
-        navigate("/");
-        if (Object.values(properties).length > 0) {
-          analyticsStore.logEvent("chain_changed_click", properties);
-        }
+        void (async () => {
+          try {
+            await chainStore.selectChain(chainInfo.chainId);
+          } catch (error) {
+            console.warn("[ChainList] selectChain failed:", error);
+            return;
+          }
+          chatStore.userDetailsStore.resetUser();
+          proposalStore.resetProposals();
+          chatStore.messagesStore.resetChatList();
+          chatStore.messagesStore.setIsChatSubscriptionActive(false);
+          messageAndGroupListenerUnsubscribe();
+          navigate("/");
+          if (Object.values(properties).length > 0) {
+            analyticsStore.logEvent("chain_changed_click", properties);
+          }
+        })();
       }}
     >
       {chainInfo.chainName}
       {!chainInfo.embedded &&
-      chainStore.current.chainId !== chainInfo.chainId ? (
+      chainStore.selectedChainId !== chainInfo.chainId ? (
         <div className={style["removeBtn"]}>
           <i
             className="fas fa-times-circle"
@@ -71,7 +82,18 @@ const ChainElement: FunctionComponent<
                   ),
                 })
               ) {
-                await chainStore.removeChainInfo(chainInfo.chainId);
+                try {
+                  await chainStore.removeChainInfo(chainInfo.chainId);
+                } catch {
+                  notification.push({
+                    type: "warning",
+                    placement: "top-center",
+                    duration: 5,
+                    content: "Could not remove the network. Please try again.",
+                    canDelete: true,
+                    transition: { duration: 0.25 },
+                  });
+                }
               }
             }}
           />

@@ -1,6 +1,6 @@
 import React, { FunctionComponent } from "react";
 import { observer } from "mobx-react-lite";
-import { ViewStyle, Text } from "react-native";
+import { StyleSheet, ViewStyle, Text } from "react-native";
 import { useStore } from "stores/index";
 import { useStyle } from "styles/index";
 import { RectButton } from "components/rect-button";
@@ -100,12 +100,10 @@ const VoteButton: FunctionComponent<{
     <BlurBackground
       borderRadius={12}
       backgroundBlur={false}
-      containerStyle={
-        [
-          style.flatten(["margin-bottom-6", "background-color-gray-5"]),
-          select ? { backgroundColor: "#e0fedd" } : null,
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["margin-bottom-6", "background-color-gray-5"]),
+        select ? { backgroundColor: "#e0fedd" } : null,
+      ])}
     >
       <RectButton
         style={

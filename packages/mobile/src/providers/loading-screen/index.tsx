@@ -12,7 +12,9 @@ export const LoadingScreenContext = React.createContext<LoadingScreen | null>(
   null
 );
 
-export const LoadingScreenProvider: FunctionComponent = ({ children }) => {
+export const LoadingScreenProvider: FunctionComponent<
+  React.PropsWithChildren
+> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(false);
 
   const openAsync = (): Promise<void> => {

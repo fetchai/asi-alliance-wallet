@@ -2,6 +2,9 @@ import {
   Message,
   MessageRequester,
   JSONUint8Array,
+  EthereumProviderRpcError,
+  KeplrError,
+  Result,
 } from "@keplr-wallet/router";
 import EventEmitter from "eventemitter3";
 import { RNRouterBackground, RNRouterUI } from "./rn-router";
@@ -39,7 +42,7 @@ export class RNMessageRequesterBase implements MessageRequester {
       throw new Error("There is no router to send");
     }
 
-    const result = JSONUint8Array.unwrap(
+    const result: Result = JSONUint8Array.unwrap(
       await new Promise((resolve) => {
         this.eventEmitter.emit("message", {
           message: {
@@ -63,9 +66,19 @@ export class RNMessageRequesterBase implements MessageRequester {
     if (result.error) {
       if (typeof result.error === "string") {
         throw new Error(result.error);
-      } else {
-        throw new Error(result.error.message);
       }
+      if ("module" in result.error) {
+        throw new KeplrError(
+          result.error.module,
+          result.error.code,
+          result.error.message
+        );
+      }
+      throw new EthereumProviderRpcError(
+        result.error.code,
+        result.error.message,
+        result.error.data
+      );
     }
 
     return result.return;

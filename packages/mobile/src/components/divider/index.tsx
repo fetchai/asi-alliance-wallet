@@ -1,5 +1,5 @@
 import React, { FunctionComponent } from "react";
-import { View, ViewStyle } from "react-native";
+import { StyleSheet, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 
 export const Divider: FunctionComponent<{
@@ -8,16 +8,10 @@ export const Divider: FunctionComponent<{
   const style = useStyle();
   return (
     <View
-      style={
-        [
-          style.flatten([
-            "height-half",
-            "width-1",
-            "background-color-white@20%",
-          ]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      style={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["height-half", "width-1", "background-color-white@20%"]),
+        containerStyle,
+      ])}
     />
   );
 };

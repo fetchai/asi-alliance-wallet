@@ -16,11 +16,13 @@
     "build": "npx tsc",
     "dev": "npx tsc -w",
     "test": "npx jest --passWithNoTests",
+    "test:cardano": "npx jest --config jest.cardano.integration.config.js --runInBand",
     "lint-test": "npx eslint \"src/**/*\" && npx prettier --check \"src/**/*\"",
     "lint-fix": "npx eslint --fix \"src/**/*\" && npx prettier --write \"src/**/*\"",
     "typecheck": "npx tsc -p tsconfig.check.json"
   },
   "devDependencies": {
+    "@emurgo/cardano-serialization-lib-nodejs": "11.5.0",
     "@types/aes-js": "^3.1.0",
     "@types/secp256k1": "^4.0.1",
     "@types/w3c-web-hid": "^1.0.2",
@@ -34,6 +36,7 @@
     "@ethersproject/transactions": "^5.7.0",
     "@ethersproject/wallet": "^5.7.0",
     "@fetchai/wallet-types": "^0.2.0",
+    "@keplr-wallet/cardano": "0.13.11",
     "@keplr-wallet/chain-validator": "0.13.11",
     "@keplr-wallet/common": "0.13.11",
     "@keplr-wallet/cosmos": "0.13.11",
@@ -65,6 +68,7 @@
     "long": "^4.0.0",
     "miscreant": "0.3.2",
     "pbkdf2": "^3.1.2",
+    "rxjs": "^7.8.2",
     "utility-types": "^3.10.0"
   },
   "peerDependencies": {

@@ -564,6 +564,16 @@ export class ChainInfoImpl<C extends ChainInfo = ChainInfo>
     return this._embedded.isTestnet;
   }
 
+  get txExplorer():
+    | { readonly name: string; readonly txUrl: string }
+    | undefined {
+    return (
+      this._embedded as {
+        txExplorer?: { readonly name: string; readonly txUrl: string };
+      }
+    ).txExplorer;
+  }
+
   hasFeature(feature: string): boolean {
     return !!(
       this._embedded.features && this._embedded.features.includes(feature)

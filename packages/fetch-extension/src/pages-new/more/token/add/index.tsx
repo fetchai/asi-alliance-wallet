@@ -1,6 +1,13 @@
-import React, { FunctionComponent, useEffect, useState } from "react";
+import React, { FunctionComponent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useIntl, FormattedMessage } from "react-intl";
+
+import { reaction } from "mobx";
+import {
+  resolveTokenAddBinding,
+  shouldInitTokenAddAccount,
+  tokenAddSubmitRequiresReadyAccount,
+} from "./prepare-token-add-request";
 
 import style from "./style.module.scss";
 import { ButtonV2 } from "@components-v2/buttons/button";
@@ -41,15 +48,72 @@ export const AddTokenPage: FunctionComponent = observer(() => {
     accountStore,
     tokensStore,
     analyticsStore,
+    keyRingStore,
   } = useStore();
 
-  const accountInfo = accountStore.getAccount(chainStore.current.chainId);
-
+  const waiting = tokensStore.waitingSuggestedToken;
+  const binding = resolveTokenAddBinding(
+    waiting ? "" : chainStore.current.chainId,
+    chainStore,
+    waiting
+  );
+  const current =
+    binding.mode === "suggested_unresolved"
+      ? undefined
+      : chainStore.getChain(binding.effectiveChainId);
+  const supported =
+    current != null && !(current.features ?? []).includes("cardano");
+  const accountInfo =
+    current && supported ? accountStore.getAccount(current.chainId) : undefined;
+  const renderedWallet = keyRingStore.selectedKeyInfo;
+  const renderedStatus = keyRingStore.status;
+  const walletCurrent = () =>
+    renderedStatus === "unlocked" &&
+    keyRingStore.status === renderedStatus &&
+    renderedWallet != null &&
+    keyRingStore.selectedKeyInfo === renderedWallet;
+  const capturedId = waiting?.id;
+  const capturedChain = waiting?.data?.chainId;
+  const capturedAddress = waiting?.data?.contractAddress;
+  const stillCurrent = () => {
+    if (!walletCurrent()) return false;
+    const now = tokensStore.waitingSuggestedToken;
+    return capturedId
+      ? now?.id === capturedId &&
+          Object.is(now.data?.chainId, capturedChain) &&
+          now.data?.contractAddress === capturedAddress
+      : !now &&
+          binding.mode === "manual" &&
+          chainStore.current.chainId === binding.effectiveChainId;
+  };
+  // An in-flight submit owns its own captured cleanup; never reject a newly
+  // rendered queue item while an older Secret20 continuation is leaving.
+  const submitting = useRef(false);
+  const cleanup = useRef({
+    id: capturedId,
+    chain: capturedChain,
+    wallet: renderedWallet,
+    status: renderedStatus,
+    account: accountInfo,
+  });
   const interactionInfo = useInteractionInfo(() => {
-    // When creating the secret20 viewing key, this page will be moved to "/sign" page to generate the signature.
-    // So, if it is creating phase, don't reject the waiting datas.
-    if (accountInfo.txTypeInProgress !== TXNTYPE.createSecret20ViewingKey) {
-      tokensStore.rejectAllSuggestedTokens();
+    const original = cleanup.current;
+    const now = tokensStore.waitingSuggestedToken;
+    if (
+      !submitting.current &&
+      original.id &&
+      now?.id === original.id &&
+      Object.is(now.data?.chainId, original.chain) &&
+      original.status === "unlocked" &&
+      keyRingStore.status === original.status &&
+      keyRingStore.selectedKeyInfo === original.wallet &&
+      original.account?.txTypeInProgress !== TXNTYPE.createSecret20ViewingKey
+    ) {
+      void tokensStore
+        .rejectSuggestedToken(original.id, () => {}, {
+          expectedChainId: original.chain,
+        })
+        .catch(() => {});
     }
   });
 
@@ -63,36 +127,46 @@ export const AddTokenPage: FunctionComponent = observer(() => {
   const contractAddress = form.watch("contractAddress");
 
   useEffect(() => {
-    if (tokensStore.waitingSuggestedToken) {
-      chainStore.selectChain(tokensStore.waitingSuggestedToken.data.chainId);
-      if (
-        contractAddress !==
-        tokensStore.waitingSuggestedToken.data.contractAddress
-      ) {
-        form.setValue(
-          "contractAddress",
-          tokensStore.waitingSuggestedToken.data.contractAddress
-        );
-      }
+    if (waiting && typeof waiting.data?.contractAddress === "string") {
+      form.setValue("contractAddress", waiting.data.contractAddress);
     }
-  }, [chainStore, contractAddress, form, tokensStore.waitingSuggestedToken]);
+    if (waiting?.data?.viewingKey) {
+      form.setValue("viewingKey", waiting.data.viewingKey);
+    }
+  }, [
+    waiting?.id,
+    waiting?.data?.contractAddress,
+    waiting?.data?.viewingKey,
+    form,
+  ]);
 
-  const isSecret20 =
-    (chainStore.current.features ?? []).find(
-      (feature) => feature === "secretwasm"
-    ) != null;
+  useEffect(() => {
+    if (
+      walletCurrent() &&
+      accountInfo &&
+      shouldInitTokenAddAccount(accountInfo.walletStatus)
+    ) {
+      void accountInfo.init();
+    }
+  }, [accountInfo, accountInfo?.walletStatus, renderedWallet, renderedStatus]);
 
-  const queries = queriesStore.get(chainStore.current.chainId);
-  const current = chainStore.current;
-  const isEvm = isPureEvmChain(current);
+  const isSecret20 = (current?.features ?? []).includes("secretwasm");
+  const isEvm = current != null && isPureEvmChain(current);
+  const queries =
+    supported && current ? queriesStore.get(current.chainId) : undefined;
   const query = isEvm
-    ? queries.evm.queryErc20Metadata
+    ? queries?.evm.queryErc20Metadata
     : isSecret20
-    ? queries.secret.querySecret20ContractInfo
-    : queries.cosmwasm.querycw20ContractInfo;
-  const queryContractInfo = query.getQueryContract(contractAddress);
+    ? queries?.secret.querySecret20ContractInfo
+    : queries?.cosmwasm.querycw20ContractInfo;
+  const effectiveAddress = waiting
+    ? typeof capturedAddress === "string"
+      ? capturedAddress
+      : ""
+    : contractAddress;
+  const queryContractInfo = query?.getQueryContract(effectiveAddress);
 
-  const tokenInfo = queryContractInfo.tokenInfo;
+  const tokenInfo = queryContractInfo?.tokenInfo;
   const [isOpenSecret20ViewingKey, setIsOpenSecret20ViewingKey] =
     useState(false);
 
@@ -101,9 +175,9 @@ export const AddTokenPage: FunctionComponent = observer(() => {
 
   const createViewingKey = async (): Promise<string> => {
     return new Promise((resolve, reject) => {
-      accountInfo.secret
+      accountInfo!.secret
         .createSecret20ViewingKey(
-          contractAddress,
+          effectiveAddress,
           "",
           {},
           {},
@@ -120,14 +194,12 @@ export const AddTokenPage: FunctionComponent = observer(() => {
     });
   };
 
-  const currencyAlreadyAdded = chainStore.current.currencies.find(
-    (currency) => {
-      return (
-        "contractAddress" in currency &&
-        currency.contractAddress.toLowerCase() === contractAddress.toLowerCase()
-      );
-    }
-  )
+  const currencyAlreadyAdded = current?.currencies.find((currency) => {
+    return (
+      "contractAddress" in currency &&
+      currency.contractAddress.toLowerCase() === effectiveAddress.toLowerCase()
+    );
+  })
     ? "Currency already added"
     : undefined;
 
@@ -136,8 +208,8 @@ export const AddTokenPage: FunctionComponent = observer(() => {
     (form.formState.errors.contractAddress
       ? form.formState.errors.contractAddress.message
       : tokenInfo == null
-      ? (queryContractInfo.error?.data as any)?.error ||
-        queryContractInfo.error?.message
+      ? (queryContractInfo?.error?.data as any)?.error ||
+        queryContractInfo?.error?.message
       : undefined)
       ? "Invalid address"
       : undefined;
@@ -165,156 +237,64 @@ export const AddTokenPage: FunctionComponent = observer(() => {
       }
       showBottomMenu={false}
     >
+      {waiting ? (
+        <button
+          type="button"
+          onClick={async () => {
+            if (!stillCurrent() || !capturedId) return;
+            try {
+              await tokensStore.rejectSuggestedToken(
+                capturedId,
+                (proceedNext) => {
+                  if (!proceedNext && stillCurrent()) navigate("/");
+                },
+                { expectedChainId: capturedChain }
+              );
+            } catch {
+              /* Replacement belongs to its own action. */
+            }
+          }}
+        >
+          Reject request
+        </button>
+      ) : null}
       <Form
         className={style["container"]}
         onSubmit={form.handleSubmit(async (data) => {
           if (
-            tokenInfo?.decimals != null &&
-            tokenInfo.name &&
-            tokenInfo.symbol
-          ) {
-            if (!isSecret20) {
-              const currency: CW20Currency | Erc20Currency = {
-                type: isEvm ? "erc20" : "cw20",
-                contractAddress: data.contractAddress,
-                coinMinimalDenom: tokenInfo.name,
-                coinDenom: tokenInfo.symbol,
-                coinDecimals: tokenInfo.decimals,
-              };
-
-              if (
-                interactionInfo.interaction &&
-                tokensStore.waitingSuggestedToken
-              ) {
-                await tokensStore.approveSuggestedTokenWithProceedNext(
-                  tokensStore.waitingSuggestedToken.id,
-                  currency,
-                  (proceedNext) => {
-                    if (!proceedNext) {
-                      if (
-                        interactionInfo.interaction &&
-                        !interactionInfo.interactionInternal
-                      ) {
-                        handleExternalInteractionWithNoProceedNext();
-                      }
-                    }
-
-                    if (
-                      interactionInfo.interaction &&
-                      !interactionInfo.interactionInternal &&
-                      isSecret20
-                    ) {
-                      // TODO: secret20의 경우는 서명 페이지로 페이지 자체가 넘어가기 때문에 proceedNext를 처리할 수가 없다.
-                      //       나중에 뭔가 해결법이 생기면 다시 생각해본다...
-                      window.close();
-                    }
-                  }
-                );
-              } else {
-                await tokensStore.addToken(
-                  chainStore.current.chainId,
-                  currency
-                );
-                analyticsStore.logEvent("save_click", {
-                  pageName: "Add a Token",
-                });
-              }
-            } else {
-              let viewingKey = data.viewingKey;
-              if (!viewingKey && !isOpenSecret20ViewingKey) {
-                try {
-                  viewingKey = await createViewingKey();
-                } catch (e) {
-                  notification.push({
-                    placement: "top-center",
-                    type: "danger",
-                    duration: 2,
-                    content: `Failed to create the viewing key: ${e.message}`,
-                    canDelete: true,
-                    transition: {
-                      duration: 0.25,
-                    },
-                  });
-
-                  if (
-                    interactionInfo.interaction &&
-                    tokensStore.waitingSuggestedToken
-                  ) {
-                    await tokensStore.rejectAllSuggestedTokens();
-                  }
-
-                  if (
-                    interactionInfo.interaction &&
-                    !interactionInfo.interactionInternal
-                  ) {
-                    window.close();
-                  } else {
-                    if (location.hash === "#agent") navigate(-1);
-                    navigate("/");
-                  }
-
-                  return;
-                }
-              }
-
-              if (!viewingKey) {
-                notification.push({
-                  placement: "top-center",
-                  type: "danger",
-                  duration: 2,
-                  content: "Failed to create the viewing key",
-                  canDelete: true,
-                  transition: {
-                    duration: 0.25,
-                  },
-                });
-              } else {
-                const currency: Secret20Currency = {
-                  type: "secret20",
-                  contractAddress: data.contractAddress,
-                  viewingKey,
-                  coinMinimalDenom: tokenInfo.name,
-                  coinDenom: tokenInfo.symbol,
-                  coinDecimals: tokenInfo.decimals,
-                };
-
-                if (
-                  interactionInfo.interaction &&
-                  tokensStore.waitingSuggestedToken
-                ) {
-                  await tokensStore.approveSuggestedTokenWithProceedNext(
-                    tokensStore.waitingSuggestedToken.id,
-                    currency,
-                    (proceedNext) => {
-                      if (!proceedNext) {
-                        if (
-                          interactionInfo.interaction &&
-                          !interactionInfo.interactionInternal
-                        ) {
-                          handleExternalInteractionWithNoProceedNext();
-                        }
-                      }
-
-                      if (
-                        interactionInfo.interaction &&
-                        !interactionInfo.interactionInternal &&
-                        isSecret20
-                      ) {
-                        // TODO: secret20의 경우는 서명 페이지로 페이지 자체가 넘어가기 때문에 proceedNext를 처리할 수가 없다.
-                        //       나중에 뭔가 해결법이 생기면 다시 생각해본다...
-                        window.close();
-                      }
-                    }
-                  );
-                } else {
-                  await tokensStore.addToken(
-                    chainStore.current.chainId,
-                    currency
-                  );
-                }
-              }
-            }
-
+            submitting.current ||
+            !stillCurrent() ||
+            !supported ||
+            isError ||
+            !tokenInfo?.name ||
+            !tokenInfo.symbol ||
+            tokenInfo.decimals == null ||
+            !current ||
+            !accountInfo ||
+            (tokenAddSubmitRequiresReadyAccount({
+              isSecret20,
+              isImportingViewingKey:
+                isOpenSecret20ViewingKey || !!data.viewingKey,
+            }) &&
+              !accountInfo.isReadyToSendTx)
+          )
+            return;
+          const metadata = {
+            name: tokenInfo.name,
+            symbol: tokenInfo.symbol,
+            decimals: tokenInfo.decimals,
+          };
+          submitting.current = true;
+          let invalidated = false;
+          const dispose = reaction(
+            () => [keyRingStore.status, keyRingStore.selectedKeyInfo],
+            () => {
+              invalidated = true;
+            },
+            { equals: (a, b) => a[0] === b[0] && a[1] === b[1] }
+          );
+          const valid = () => !invalidated && stillCurrent();
+          const finish = () => {
             if (
               interactionInfo.interaction &&
               !interactionInfo.interactionInternal
@@ -324,6 +304,73 @@ export const AddTokenPage: FunctionComponent = observer(() => {
               if (location.hash === "#agent") navigate(-1);
               navigate("/");
             }
+          };
+          try {
+            let viewingKey = data.viewingKey;
+            if (isSecret20 && !viewingKey && !isOpenSecret20ViewingKey) {
+              try {
+                viewingKey = await createViewingKey();
+              } catch {
+                if (!valid()) return;
+                notification.push({
+                  placement: "top-center",
+                  type: "danger",
+                  duration: 2,
+                  content: "Failed to create the viewing key",
+                  canDelete: true,
+                  transition: { duration: 0.25 },
+                });
+                if (capturedId) {
+                  await tokensStore.rejectSuggestedToken(
+                    capturedId,
+                    (proceedNext) => {
+                      if (!proceedNext && valid()) finish();
+                    },
+                    { expectedChainId: capturedChain }
+                  );
+                }
+                return;
+              }
+            }
+            if (!valid() || (isSecret20 && !viewingKey)) return;
+            const currency: CW20Currency | Erc20Currency | Secret20Currency = {
+              type: isSecret20 ? "secret20" : isEvm ? "erc20" : "cw20",
+              contractAddress: effectiveAddress,
+              coinMinimalDenom: metadata.name,
+              coinDenom: metadata.symbol,
+              coinDecimals: metadata.decimals,
+              ...(isSecret20 ? { viewingKey } : {}),
+            } as CW20Currency | Erc20Currency | Secret20Currency;
+            if (binding.mode === "suggested") {
+              await tokensStore.approveSuggestedTokenWithProceedNext(
+                binding.interactionId,
+                currency,
+                (proceedNext) => {
+                  if (!proceedNext && valid()) {
+                    if (
+                      interactionInfo.interaction &&
+                      !interactionInfo.interactionInternal
+                    ) {
+                      handleExternalInteractionWithNoProceedNext();
+                    } else finish();
+                  }
+                },
+                { expectedChainId: binding.waitingChainId }
+              );
+            } else if (binding.mode === "manual") {
+              await tokensStore.addToken(binding.effectiveChainId, currency);
+              if (valid()) {
+                analyticsStore.logEvent("save_click", {
+                  pageName: "Add a Token",
+                });
+                finish();
+              }
+            }
+          } catch {
+            // Stale/obsolete interactions cannot navigate or close replacements.
+          } finally {
+            dispose();
+            submitting.current = false;
           }
         })}
       >
@@ -348,7 +395,7 @@ export const AddTokenPage: FunctionComponent = observer(() => {
 
                 Bech32Address.validate(
                   value,
-                  chainStore.current.bech32Config?.bech32PrefixAccAddr
+                  current?.bech32Config?.bech32PrefixAccAddr
                 );
               } catch {
                 return "Invalid address";
@@ -357,7 +404,7 @@ export const AddTokenPage: FunctionComponent = observer(() => {
           })}
           error={isError}
           text={
-            queryContractInfo.isFetching && contractAddress.length ? (
+            queryContractInfo?.isFetching && contractAddress.length ? (
               <i className="fas fa-spinner fa-spin" />
             ) : undefined
           }
@@ -448,10 +495,17 @@ export const AddTokenPage: FunctionComponent = observer(() => {
           disabled={
             isError !== undefined ||
             tokenInfo == null ||
-            !accountInfo.isReadyToSendTx
+            !supported ||
+            !walletCurrent() ||
+            (tokenAddSubmitRequiresReadyAccount({
+              isSecret20,
+              isImportingViewingKey:
+                isOpenSecret20ViewingKey || !!form.watch("viewingKey"),
+            }) &&
+              !accountInfo?.isReadyToSendTx)
           }
           dataLoading={
-            accountInfo.txTypeInProgress === TXNTYPE.createSecret20ViewingKey
+            accountInfo?.txTypeInProgress === TXNTYPE.createSecret20ViewingKey
           }
           styleProps={{
             height: "56px",

@@ -11,6 +11,7 @@ import { RegisterConfig } from "@keplr-wallet/hooks";
 import { ButtonV2 } from "@components-v2/buttons/button";
 import { PasswordInput } from "@components-v2/form";
 import { observer } from "mobx-react-lite";
+import { flowResult } from "mobx";
 import { useStore } from "../../../stores";
 import { SelectNetwork } from "../select-network";
 import classNames from "classnames";
@@ -45,6 +46,7 @@ export const MigrateMetamaskPrivateKeyPage: FunctionComponent<{
   const intl = useIntl();
   const { keyRingStore } = useStore();
 
+  const [creationFailed, setCreationFailed] = useState(false);
   const [selectedNetworks, setSelectedNetworks] = useState<string[]>([]);
   const [passwordCheckbox, setPasswordCheckbox] = useState(false);
   const [passwordStrengthScore, setPasswordStrengthScore] = useState(0);
@@ -95,6 +97,13 @@ export const MigrateMetamaskPrivateKeyPage: FunctionComponent<{
       <Form
         className={style["formContainer"]}
         onSubmit={handleSubmit(async (data: FormData) => {
+          if (
+            registerConfig.isLoading ||
+            registerConfig.isFinalized ||
+            registerConfig.creationNeedsRefresh
+          )
+            return;
+          setCreationFailed(false);
           // extract the private key
           const privateKey = Buffer.from(
             data.ethPrivateKey.trim().replace("0x", ""),
@@ -114,25 +123,22 @@ export const MigrateMetamaskPrivateKeyPage: FunctionComponent<{
             return;
           }
 
-          // trigger the on complete handler
-          await registerConfig.createPrivateKey(
-            data.name,
-            privateKey,
-            data.password,
-            {},
-            selectedNetworks
-          );
-          await keyRingStore.selectKeyRing(
-            keyRingStore.keyInfos[keyRingStore.keyInfos.length - 1].id
-          );
-          dispatchGlobalEventExceptSelf(
-            "keplr_new_key_created",
-            keyRingStore.keyInfos[keyRingStore.keyInfos.length - 1].id
-          );
-          // await new InExtensionMessageRequester().sendMessage(
-          //   BACKGROUND_PORT,
-          //   new RefreshAccountList()
-          // );
+          let vaultId: string;
+          try {
+            vaultId = await flowResult(
+              registerConfig.createPrivateKey(
+                data.name,
+                privateKey,
+                data.password,
+                {},
+                selectedNetworks
+              )
+            );
+          } catch {
+            setCreationFailed(true);
+            return;
+          }
+          dispatchGlobalEventExceptSelf("keplr_new_key_created", vaultId);
         })}
       >
         <Input
@@ -304,6 +310,17 @@ export const MigrateMetamaskPrivateKeyPage: FunctionComponent<{
             )}
           </React.Fragment>
         )}
+        {creationFailed && (
+          <div role="alert">
+            <FormattedMessage
+              id={
+                registerConfig.creationNeedsRefresh
+                  ? "register.create.error.committed"
+                  : "register.create.error.failed"
+              }
+            />
+          </div>
+        )}
         <ButtonV2
           variant="dark"
           styleProps={{ marginBottom: "20px" }}
@@ -316,6 +333,7 @@ export const MigrateMetamaskPrivateKeyPage: FunctionComponent<{
           }
           disabled={
             registerConfig.isLoading ||
+            registerConfig.creationNeedsRefresh ||
             (registerConfig.mode === "create" &&
               (Boolean(
                 errors?.confirmPassword?.message || errors?.password?.message

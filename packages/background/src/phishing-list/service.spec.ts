@@ -174,7 +174,10 @@ const createMockServer = () => {
   return {
     port,
     closeServer: () => {
-      server.close();
+      return new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
+      });
     },
     getQueryCount: () => {
       return queryCount;
@@ -185,7 +188,7 @@ const createMockServer = () => {
 describe("Test phishing list service", () => {
   let eachService: PhishingListService | undefined;
   let port: number = -1;
-  let closeServer: (() => void) | undefined;
+  let closeServer: (() => Promise<void>) | undefined;
   let getQueryCount: () => number;
 
   const notMockSetInterval = setInterval;
@@ -200,14 +203,14 @@ describe("Test phishing list service", () => {
     getQueryCount = server.getQueryCount;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     if (eachService) {
       eachService.stop();
       eachService = undefined;
     }
 
     if (closeServer) {
-      closeServer();
+      await closeServer();
       closeServer = undefined;
     }
 
@@ -523,5 +526,97 @@ describe("Test phishing list service", () => {
     service.allowUrlTemp("https://scam1.service.com");
     expect(service.checkURLIsPhishing("https://scam1.service.com")).toBe(false);
     expect(service.checkURLIsPhishing("https://scam2.service.com")).toBe(true);
+  });
+});
+
+// Actual service catches and scheduling, with transport failures controlled here.
+describe("phishing diagnostics and timer lifecycle", () => {
+  const opts = {
+    blockListUrl: "https://public.example.test/list",
+    fetchingIntervalMs: 1000,
+    retryIntervalMs: 100,
+    allowTimeoutMs: 1000,
+  };
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  test("fetch rejection logs only static fields and retries successfully", async () => {
+    jest.useFakeTimers();
+    const trap = jest.fn(() => {
+      throw new Error("secret getter");
+    });
+    const hostile = new Proxy({}, { get: trap, ownKeys: trap });
+    const transport = jest
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(hostile)
+      .mockResolvedValue({
+        status: 200,
+        headers: { get: () => "text/plain" },
+        text: async () => "scam.example.test",
+      } as never);
+    const log = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    const service = new PhishingListService(
+      opts,
+      "https://blocklist.example.test"
+    );
+    try {
+      await service.urlFetcher.fetch();
+      expect(service.hasInited).toBe(false);
+      expect(log).toHaveBeenCalledWith({
+        name: "OperationError",
+        message: "Operation failed",
+        operation: "phishing-list-fetch",
+      });
+      expect(trap).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(opts.retryIntervalMs - 1);
+      expect(transport).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(1);
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(transport).toHaveBeenCalledTimes(2);
+      expect(service.hasInited).toBe(true);
+      expect(service.checkURLIsPhishing("https://scam.example.test")).toBe(
+        true
+      );
+      service.stop();
+      jest.advanceTimersByTime(10_000);
+      expect(transport).toHaveBeenCalledTimes(2);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      service.stop();
+    }
+  });
+
+  test("invalid domains produce static diagnostics and valid domains still block", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      status: 200,
+      headers: { get: () => "text/plain" },
+      text: async () => "invalid;..\nscam.example.test",
+    } as never);
+    const log = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    const service = new PhishingListService(
+      opts,
+      "https://blocklist.example.test"
+    );
+    try {
+      await service.urlFetcher.fetch();
+      expect(log).toHaveBeenCalledWith({
+        name: "OperationError",
+        message: "Operation failed",
+        operation: "phishing-list-domain",
+      });
+      expect(service.checkURLIsPhishing("https://scam.example.test")).toBe(
+        true
+      );
+      expect(service.checkURLIsPhishing("https://good.example.test")).toBe(
+        false
+      );
+      service.stop();
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      service.stop();
+    }
   });
 });

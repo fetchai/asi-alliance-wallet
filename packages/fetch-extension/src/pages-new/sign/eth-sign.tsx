@@ -39,10 +39,69 @@ import { useInteractionInfo } from "@hooks/interaction";
 import { handleExternalInteractionWithNoProceedNext } from "@utils/side-panel";
 import { useUnmount } from "@hooks/use-unmount";
 import { FormattedMessage } from "react-intl";
-import { ChainIdHelper } from "@keplr-wallet/cosmos";
+import {
+  prepareSignRequest,
+  assertSignRequestCurrent,
+} from "./prepare-sign-request";
+import { captureRequestedOwner } from "../../utils/requested-chain";
 import { handleEthereumPreSignByLedger } from "./utils/handle-eth-sign";
 
 export const SignEthereumPage: FunctionComponent = observer(() => {
+  const { chainStore, signEthereumInteractionStore, keyRingStore } = useStore();
+  const captured = signEthereumInteractionStore.waitingData;
+  const validateOwner = useMemo(
+    () => captureRequestedOwner(keyRingStore),
+    [captured?.id, keyRingStore]
+  );
+  useEffect(() => validateOwner.observe(), [validateOwner]);
+  try {
+    const request = prepareSignRequest(chainStore.chainInfos, captured);
+    validateOwner();
+    return (
+      <RequestedEthereumPage
+        key={request.id}
+        request={request}
+        validateOwner={validateOwner}
+      />
+    );
+  } catch (error) {
+    return (
+      <div role="alert">
+        {(error as Error).message}
+        <button
+          onClick={() => {
+            try {
+              validateOwner();
+            } catch {
+              return;
+            }
+            if (
+              captured &&
+              signEthereumInteractionStore.waitingData?.id === captured.id &&
+              signEthereumInteractionStore.waitingData.data.chainId ===
+                captured.data.chainId
+            )
+              void signEthereumInteractionStore.rejectWithProceedNext(
+                captured.id,
+                () => {}
+              );
+          }}
+        >
+          Reject request
+        </button>
+      </div>
+    );
+  }
+});
+const RequestedEthereumPage: FunctionComponent<{
+  request: {
+    readonly id: string;
+    readonly requestedChainId: string;
+    readonly chainInfo: ReturnType<typeof useStore>["chainStore"]["current"];
+  };
+  validateOwner: () => void;
+}> = observer(({ request: initialRequest, validateOwner }) => {
+  const [request] = useState(() => initialRequest);
   const navigate = useNavigate();
 
   const {
@@ -50,21 +109,34 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
     keyRingStore,
     ledgerInitStore,
     accountStore,
-    chainStore,
   } = useStore();
 
-  const current = chainStore.current;
+  const current = request.chainInfo;
+  const validate = () => {
+    validateOwner();
+    assertSignRequestCurrent(request, signEthereumInteractionStore.waitingData);
+  };
+  const isCurrent = () => {
+    try {
+      validate();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const rejectCaptured = async () => {
+    if (isCurrent())
+      await signEthereumInteractionStore.rejectWithProceedNext(
+        request.id,
+        () => {}
+      );
+  };
   const interactionInfo = useInteractionInfo({
     onWindowClose: () => {
-      signEthereumInteractionStore.rejectAll();
+      void rejectCaptured();
     },
     onUnmount: async () => {
-      if (signEthereumInteractionStore.waitingData) {
-        await signEthereumInteractionStore.rejectWithProceedNext(
-          signEthereumInteractionStore.waitingData.id,
-          () => {}
-        );
-      }
+      await rejectCaptured();
     },
   });
 
@@ -95,8 +167,13 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
   const signingDataBuff = useMemo(() => {
     const message = signEthereumInteractionStore.waitingData?.data?.message;
     if (!message) return Buffer.from([]);
-    const parsed = JSON.parse(Buffer.from(message).toString("utf8"));
-    if (parsed.requiredErc20Approvals) {
+    let parsed;
+    try {
+      parsed = JSON.parse(Buffer.from(message).toString("utf8"));
+    } catch {
+      return Buffer.from(message);
+    }
+    if (parsed?.requiredErc20Approvals) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { requiredErc20Approvals: _, ...unsignedTx } = parsed;
       return Buffer.from(JSON.stringify(unsignedTx), "utf8");
@@ -151,24 +228,7 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
     }
   }, [signEthereumInteractionStore.waitingData]);
 
-  const currentChainId = chainStore.current.chainId;
-  const currentChainIdentifier = useMemo(
-    () => ChainIdHelper.parse(currentChainId).identifier,
-    [currentChainId]
-  );
-  const selectedChainId = chainStore.selectedChainId;
-  const selectedChainIdentifier = useMemo(
-    () => ChainIdHelper.parse(selectedChainId).identifier,
-    [selectedChainId]
-  );
-
-  const isLoaded =
-    signEthereumInteractionStore.isObsoleteInteractionApproved(
-      signEthereumInteractionStore?.waitingData?.id
-    ) ||
-    !!data ||
-    currentChainIdentifier !== selectedChainIdentifier;
-
+  const isLoaded = isCurrent() && !!data;
   const approveIsDisabled = !isLoaded;
 
   const tabs = [
@@ -176,6 +236,7 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
       id: "Details",
       component: (
         <ADR36SignDocDetailsTab
+          requestedChain={current}
           signDocWrapper={undefined}
           isADR36WithString={false}
           ethSignType={ethSignType}
@@ -233,6 +294,7 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
               styleProp={{ height: "98%" }}
               title={"Confirm transaction"}
               closeClicked={() => {
+                void rejectCaptured();
                 if (window.history.length > 1) {
                   navigate(-1);
                 } else {
@@ -306,6 +368,7 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
                     dataLoading={accountInfo.broadcastInProgress}
                     onClick={async (e: any) => {
                       e.preventDefault();
+                      if (!isCurrent()) return;
                       const interactionData =
                         signEthereumInteractionStore.waitingData;
                       if (interactionData) {
@@ -322,6 +385,7 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
                                 useWebHID: ledgerInitStore.isWebHID,
                               }
                             );
+                            validate();
                             setLedgerInfo({
                               isWarning: false,
                               title: "Sign on Ledger",
@@ -333,6 +397,7 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
                             });
                           }
 
+                          validate();
                           await signEthereumInteractionStore.approveWithProceedNext(
                             interactionData.id,
                             signingDataBuff as Uint8Array,
@@ -364,15 +429,18 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
                             },
                             {
                               preDelay: 200,
+                              validate,
                             }
                           );
                         } catch (e) {
+                          if (!isCurrent()) return;
                           setApproveButtonClicked(false);
 
                           if (
                             e instanceof WalletError &&
                             e.module === ErrModuleLedgerSign
                           ) {
+                            validate();
                             setLedgerInfo({
                               isWarning: true,
                               title: "Error",
@@ -381,6 +449,7 @@ export const SignEthereumPage: FunctionComponent = observer(() => {
                           } else if (
                             interactionData.data.keyType === "ledger"
                           ) {
+                            validate();
                             setLedgerInfo({
                               isWarning: true,
                               title: "Error",

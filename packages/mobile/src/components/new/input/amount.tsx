@@ -1,5 +1,12 @@
 import React, { FunctionComponent, useEffect, useMemo, useState } from "react";
-import { Platform, Text, View, ViewStyle } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  Platform,
+  Text,
+  View,
+  ViewStyle,
+} from "react-native";
 import {
   BridgeAmountError,
   EmptyAmountError,
@@ -86,17 +93,15 @@ export const AmountInputSection: FunctionComponent<{
       <React.Fragment>
         <View style={style.flatten(["flex-1"])} />
         <TextInput
-          style={
-            [
-              style.flatten(
-                ["h2", "font-medium", "height-66", "flex-0", "text-center"],
-                [errorText ? "color-red-250" : "color-dark"]
-              ),
-              {
-                ...(Platform.OS === "android" && { includeFontPadding: false }),
-              },
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<TextStyle>([
+            style.flatten(
+              ["h2", "font-medium", "height-66", "flex-0", "text-center"],
+              [errorText ? "color-red-250" : "color-dark"]
+            ),
+            {
+              ...(Platform.OS === "android" && { includeFontPadding: false }),
+            },
+          ])}
           inputContainerStyle={
             style.flatten([
               "border-width-0",
@@ -154,11 +159,9 @@ export const AmountInputSection: FunctionComponent<{
           }}
           topInInputContainer={
             <Text
-              style={
-                [
-                  style.flatten(["body3", "color-gray-300", "text-center"]),
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<TextStyle>([
+                style.flatten(["body3", "color-gray-300", "text-center"]),
+              ])}
             >
               {"Enter amount"}
             </Text>

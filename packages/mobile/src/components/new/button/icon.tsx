@@ -1,5 +1,5 @@
 import React, { FunctionComponent, ReactElement } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 import { useStyle } from "styles/index";
 
@@ -40,12 +40,10 @@ export const IconButton: FunctionComponent<{
       </BlurBackground>
       {bottomText ? (
         <Text
-          style={
-            [
-              style.flatten([disable ? "color-white@20%" : "color-white"]),
-              bottomTextStyle,
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<TextStyle>([
+            style.flatten([disable ? "color-white@20%" : "color-white"]),
+            bottomTextStyle,
+          ])}
         >
           {bottomText}
         </Text>

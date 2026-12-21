@@ -45,6 +45,8 @@ export class ObservableQueryUnbondingDelegationsInner extends ObservableQueryTen
   }
 
   protected override canFetch(): boolean {
+    if (this.chainGetter.getChain(this.chainId).features?.includes("cardano"))
+      return false;
     if (!this.chainGetter.getChain(this.chainId).stakeCurrency) {
       return false;
     }

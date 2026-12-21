@@ -1,5 +1,5 @@
 import React, { FunctionComponent } from "react";
-import { View, ViewStyle } from "react-native";
+import { StyleSheet, View, ViewStyle } from "react-native";
 import { BlurButton } from "./blur-button";
 import { ReloadIcon } from "../icon/reload-icon";
 import { useStyle } from "styles/index";
@@ -32,12 +32,10 @@ export const UseMaxButton: FunctionComponent<{
 
   return (
     <View
-      style={
-        [
-          style.flatten(["flex-row", "justify-evenly", "margin-y-16"]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      style={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["flex-row", "justify-evenly", "margin-y-16"]),
+        containerStyle,
+      ])}
     >
       <View style={style.flatten(["flex-1"]) as ViewStyle}>
         <BlurButton

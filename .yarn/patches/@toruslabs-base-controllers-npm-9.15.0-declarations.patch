@@ -1,0 +1,29 @@
+diff --git a/dist/lib.cjs/types/Network/INetworkController.d.ts b/dist/lib.cjs/types/Network/INetworkController.d.ts
+--- a/dist/lib.cjs/types/Network/INetworkController.d.ts
++++ b/dist/lib.cjs/types/Network/INetworkController.d.ts
+@@ -13,3 +13,3 @@
+ export interface ProviderConfig {
+-    [key: string]: Json;
++    [key: string]: Json | undefined;
+     chainNamespace: ChainNamespaceType;
+diff --git a/dist/lib.cjs/types/Preferences/IPreferencesController.d.ts b/dist/lib.cjs/types/Preferences/IPreferencesController.d.ts
+--- a/dist/lib.cjs/types/Preferences/IPreferencesController.d.ts
++++ b/dist/lib.cjs/types/Preferences/IPreferencesController.d.ts
+@@ -130,3 +130,3 @@
+      */
+-    getAddressState(address?: string): P;
++    getAddressState(address?: string): P | undefined;
+     /**
+diff --git a/dist/lib.cjs/types/Transaction/ITransactionController.d.ts b/dist/lib.cjs/types/Transaction/ITransactionController.d.ts
+--- a/dist/lib.cjs/types/Transaction/ITransactionController.d.ts
++++ b/dist/lib.cjs/types/Transaction/ITransactionController.d.ts
+@@ -172,3 +172,3 @@
+ }
+-export interface ITransactionStateManager<T> {
++export interface ITransactionStateManager<T, M extends TransactionMeta<T> = TransactionMeta<T>> {
+     addTransactionToState(txMeta: TransactionMeta<T>): TransactionMeta<T>;
+@@ -177,3 +177,3 @@
+         searchCriteria?: Record<string, (val: unknown) => boolean> | Record<string, unknown>;
+-        initialList?: TransactionMeta<T>[];
++        initialList?: M[];
+         filterToCurrentNetwork?: boolean;

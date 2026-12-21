@@ -26,6 +26,15 @@ class MemoryKVStoreProvider implements KVStoreProvider {
     return Promise.resolve();
   }
 
+  remove(key: string): Promise<void> {
+    delete this.store[key];
+    return Promise.resolve();
+  }
+
+  listKeys(): Promise<string[]> {
+    return Promise.resolve(Object.keys(this.store));
+  }
+
   protected checkNotPrimitiveField(items: { [key: string]: any }) {
     Object.keys(items).forEach((key) => {
       const value = items[key];
@@ -43,7 +52,19 @@ class MemoryKVStoreProvider implements KVStoreProvider {
 }
 
 export class MemoryKVStore extends BaseKVStore {
+  private readonly memoryProvider: MemoryKVStoreProvider;
   constructor(prefix: string) {
-    super(new MemoryKVStoreProvider(), prefix);
+    const provider = new MemoryKVStoreProvider();
+    super(provider, prefix);
+    this.memoryProvider = provider;
+  }
+  remove(key: string): Promise<void> {
+    return this.memoryProvider.remove(`${this.prefix()}/${key}`);
+  }
+  async listKeys(): Promise<string[]> {
+    const prefix = `${this.prefix()}/`;
+    return (await this.memoryProvider.listKeys())
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length));
   }
 }

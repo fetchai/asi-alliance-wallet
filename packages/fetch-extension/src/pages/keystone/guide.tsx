@@ -4,6 +4,12 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import SwiperClass, { Navigation, Pagination } from "swiper";
 import "swiper/swiper-bundle.min.css";
 import style from "./style.module.scss";
+import tutorial1 from "../../public/assets/img/keystone/tutorial1.png";
+import tutorial2 from "../../public/assets/img/keystone/tutorial2.png";
+import tutorial3 from "../../public/assets/img/keystone/tutorial3.png";
+import tutorial4 from "../../public/assets/img/keystone/tutorial4.png";
+
+const tutorialImages = [tutorial1, tutorial2, tutorial3, tutorial4];
 
 export function Guide({ onScan }: { onScan(): void }) {
   const [stepIndex, setStepIndex] = useState(0);
@@ -21,12 +27,9 @@ export function Guide({ onScan }: { onScan(): void }) {
           modules={[Navigation, Pagination]}
           onActiveIndexChange={onActiveIndexChange}
         >
-          {[1, 2, 3, 4].map((e: number) => (
-            <SwiperSlide className={style["item"]} key={e}>
-              <img
-                src={require(`../../public/assets/img/keystone/tutorial${e}.png`)}
-                width="285"
-              />
+          {tutorialImages.map((src) => (
+            <SwiperSlide className={style["item"]} key={src}>
+              <img src={src} width="285" alt="" />
             </SwiperSlide>
           ))}
           <div id="swiper-prev" className={style["prev"]}>

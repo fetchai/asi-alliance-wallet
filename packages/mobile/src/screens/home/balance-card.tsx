@@ -1,7 +1,7 @@
 import { PricePretty } from "@keplr-wallet/unit";
 import { AnimatedNumber } from "components/new/animations/animated-number";
 import React, { FunctionComponent } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import Skeleton from "react-native-reanimated-skeleton";
 import { useStore } from "stores/index";
 import { useStyle } from "styles/index";
@@ -67,17 +67,15 @@ export const BalanceCard: FunctionComponent<{
           }}
         />
         <Text
-          style={
-            [
-              style.flatten([
-                "h1",
-                "color-gray-300",
-                "margin-left-8",
-                "font-normal",
-              ]),
-              { lineHeight: 32 },
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<TextStyle>([
+            style.flatten([
+              "h1",
+              "color-gray-300",
+              "margin-left-8",
+              "font-normal",
+            ]),
+            { lineHeight: 32 },
+          ])}
         >
           {totalDenom}
         </Text>

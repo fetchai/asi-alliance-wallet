@@ -12,7 +12,7 @@ export class AutoLockAccountService {
   @observable
   protected lockOnSleep: boolean = false;
 
-  protected autoLockTimer: NodeJS.Timeout | null = null;
+  protected autoLockTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     protected readonly kvStore: KVStore,
@@ -93,7 +93,11 @@ export class AutoLockAccountService {
 
   private lock() {
     if (this.keyRingIsUnlocked) {
-      this.keyRingService.lockKeyRing();
+      void this.keyRingService
+        .lockKeyRing()
+        .catch(() =>
+          console.warn("Durable automatic lock failed; memory remains locked")
+        );
     }
   }
 

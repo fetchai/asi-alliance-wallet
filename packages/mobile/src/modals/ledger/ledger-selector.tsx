@@ -2,7 +2,7 @@ import { Ledger, LedgerApp } from "@keplr-wallet/background";
 import React, { FunctionComponent, useState } from "react";
 import { useStyle } from "styles/index";
 import { BluetoothMode } from ".";
-import { ViewStyle } from "react-native";
+import { StyleSheet, ViewStyle } from "react-native";
 import { BlurButton } from "components/new/button/blur-button";
 import TransportBLE from "@ledgerhq/react-native-hw-transport-ble";
 import { KeplrError as WalletError } from "@keplr-wallet/router";
@@ -16,16 +16,22 @@ import {
 export const LedgerNanoBLESelector: FunctionComponent<{
   deviceId: string;
   name: string;
+  probeConnection: boolean;
   setMainContent: any;
   setBluetoothMode: any;
   setIsPairingText: any;
   setIsPaired: any;
 
-  onCanResume: () => void;
+  onCanResume: () => Promise<void>;
+  onBeginPairing: () => boolean;
+  onPairingFailed: () => void;
 }> = ({
   deviceId,
   name,
+  probeConnection,
   onCanResume,
+  onBeginPairing,
+  onPairingFailed,
   setMainContent,
   setBluetoothMode,
   setIsPairingText,
@@ -36,7 +42,12 @@ export const LedgerNanoBLESelector: FunctionComponent<{
   const [isConnecting, setIsConnecting] = useState(false);
 
   const testLedgerConnection = async () => {
+    if (!onBeginPairing()) return;
     try {
+      if (!probeConnection) {
+        await onCanResume();
+        return;
+      }
       setIsPaired(false);
       setIsConnecting(true);
       setMainContent("");
@@ -59,8 +70,9 @@ export const LedgerNanoBLESelector: FunctionComponent<{
         setIsPairingText(`Paired with ${name}`);
       }, 2000);
       await ledger.close();
-      onCanResume();
+      await onCanResume();
     } catch (e) {
+      onPairingFailed();
       if (e instanceof WalletError && e.module === ErrModuleLedgerSign) {
         setBluetoothMode(BluetoothMode.Device);
         if (e.code === ErrFailedInit) {
@@ -91,12 +103,10 @@ export const LedgerNanoBLESelector: FunctionComponent<{
       backgroundBlur={false}
       borderRadius={12}
       textStyle={style.flatten(["color-dark"]) as ViewStyle}
-      containerStyle={
-        [
-          style.flatten(["padding-12", "margin-bottom-6"]),
-          { backgroundColor: "#f6f6f6" },
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["padding-12", "margin-bottom-6"]),
+        { backgroundColor: "#f6f6f6" },
+      ])}
       onPress={async () => {
         await testLedgerConnection();
       }}

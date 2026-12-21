@@ -1,5 +1,5 @@
 import React, { FunctionComponent } from "react";
-import { Dimensions, FlatList, ViewStyle } from "react-native";
+import { StyleSheet, Dimensions, FlatList, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { BlurButton } from "../button/blur-button";
 import { BlurBackground } from "../blur-background/blur-background";
@@ -40,18 +40,16 @@ export const TabBarView: FunctionComponent<{
             ]
           ) as ViewStyle
         }
-        containerStyle={
-          [
-            style.flatten(["justify-center"]),
-            select ? style.flatten(["background-color-dark"]) : {},
-            {
-              width:
-                (Dimensions.get("window").width -
-                  (43 + Object.values(listItem).length)) /
-                Object.values(listItem).length,
-            },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["justify-center"]),
+          select ? style.flatten(["background-color-dark"]) : {},
+          {
+            width:
+              (Dimensions.get("window").width -
+                (43 + Object.values(listItem).length)) /
+              Object.values(listItem).length,
+          },
+        ])}
         onPress={() => {
           setSelected(item);
         }}
@@ -62,16 +60,14 @@ export const TabBarView: FunctionComponent<{
   return (
     <BlurBackground
       borderRadius={12}
-      containerStyle={
-        [
-          style.flatten(
-            ["margin-y-10", "padding-2"],
-            [(backgroundColorToken as any) || undefined]
-          ),
-          { backgroundColor: "#f6f6f6" },
-          containerStyle,
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten(
+          ["margin-y-10", "padding-2"],
+          [(backgroundColorToken as any) || undefined]
+        ),
+        { backgroundColor: "#f6f6f6" },
+        containerStyle,
+      ])}
     >
       <FlatList
         data={Object.values(listItem)}

@@ -1,6 +1,6 @@
 import { CardModal } from "modals/card";
 import React, { FunctionComponent } from "react";
-import { Linking, Platform, ViewStyle } from "react-native";
+import { StyleSheet, Linking, Platform, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { IconWithText } from "components/new/icon-with-text/icon-with-text";
 import { Button } from "components/button";
@@ -24,7 +24,9 @@ export const AppUpdateModal: FunctionComponent<{
             autoPlay
             speed={1}
             loop={true}
-            style={[style.flatten(["height-122"])] as ViewStyle}
+            style={StyleSheet.flatten<ViewStyle>([
+              style.flatten(["height-122"]),
+            ])}
           />
         }
         iconStyle={style.flatten(["margin-bottom-24"]) as ViewStyle}

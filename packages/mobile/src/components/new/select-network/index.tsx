@@ -1,6 +1,7 @@
 import React, { FunctionComponent, useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
+  StyleSheet,
   ScrollView,
   Text,
   TextInput,
@@ -104,17 +105,15 @@ export const SelectNetwork: FunctionComponent<SelectNetworkProps> = observer(
         <BlurBackground
           borderRadius={12}
           backgroundBlur={false}
-          containerStyle={
-            [
-              style.flatten([
-                "background-color-gray-10",
-                "border-width-1",
-                "border-color-gray-100",
-                "dark:border-color-gray-400",
-              ]),
-              disabled && { opacity: 0.4 },
-            ] as ViewStyle
-          }
+          containerStyle={StyleSheet.flatten<ViewStyle>([
+            style.flatten([
+              "background-color-gray-10",
+              "border-width-1",
+              "border-color-gray-100",
+              "dark:border-color-gray-400",
+            ]),
+            disabled && { opacity: 0.4 },
+          ])}
         >
           <RectButton
             onPress={() => {
@@ -190,17 +189,15 @@ export const SelectNetwork: FunctionComponent<SelectNetworkProps> = observer(
               }
             />
             <TextInput
-              style={
-                [
-                  style.flatten([
-                    "flex-1",
-                    "body3",
-                    "color-dark",
-                    "padding-y-12",
-                  ]),
-                  { outlineWidth: 0 } as any,
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<ViewStyle>([
+                style.flatten([
+                  "flex-1",
+                  "body3",
+                  "color-dark",
+                  "padding-y-12",
+                ]),
+                { outlineWidth: 0 } as any,
+              ])}
               placeholder="Search networks..."
               placeholderTextColor={style.flatten(["color-gray-300"]).color}
               value={search}
@@ -216,12 +213,10 @@ export const SelectNetwork: FunctionComponent<SelectNetworkProps> = observer(
           <BlurBackground
             borderRadius={12}
             backgroundBlur={false}
-            containerStyle={
-              [
-                style.flatten(["margin-bottom-6", "background-color-gray-5"]),
-                allSelected && { backgroundColor: "#e0fedd" },
-              ] as ViewStyle
-            }
+            containerStyle={StyleSheet.flatten<ViewStyle>([
+              style.flatten(["margin-bottom-6", "background-color-gray-5"]),
+              allSelected && { backgroundColor: "#e0fedd" },
+            ])}
           >
             <RectButton
               onPress={toggleAll}
@@ -273,15 +268,13 @@ export const SelectNetwork: FunctionComponent<SelectNetworkProps> = observer(
                     key={item.id}
                     borderRadius={12}
                     backgroundBlur={false}
-                    containerStyle={
-                      [
-                        style.flatten([
-                          "margin-bottom-6",
-                          "background-color-gray-5",
-                        ]),
-                        selected && { backgroundColor: "#e0fedd" },
-                      ] as ViewStyle
-                    }
+                    containerStyle={StyleSheet.flatten<ViewStyle>([
+                      style.flatten([
+                        "margin-bottom-6",
+                        "background-color-gray-5",
+                      ]),
+                      selected && { backgroundColor: "#e0fedd" },
+                    ])}
                   >
                     <RectButton
                       onPress={() => toggle(item.id)}

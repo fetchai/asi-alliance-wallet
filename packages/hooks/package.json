@@ -13,12 +13,12 @@
   },
   "scripts": {
     "clean": "rm -rf node_modules; rm -rf build",
-    "build": "tsc",
-    "dev": "tsc -w",
+    "build": "yarn run -T tsc",
+    "dev": "yarn run -T tsc -w",
     "test": "jest --passWithNoTests",
     "lint-test": "eslint \"src/**/*\" && npx prettier --check \"src/**/*\"",
     "lint-fix": "eslint --fix \"src/**/*\" && npx prettier --write \"src/**/*\"",
-    "typecheck": "tsc -p tsconfig.check.json"
+    "typecheck": "yarn run -T tsc -p tsconfig.check.json"
   },
   "dependencies": {
     "@ethersproject/address": "^5.7.0",
@@ -45,5 +45,10 @@
     "mobx": "^6",
     "mobx-utils": "^6",
     "react": "^16.8.0 || ^17 || ^18"
+  },
+  "devDependencies": {
+    "eslint": "^8.34.0",
+    "jest": "^29.6.1",
+    "prettier": "^2.8.4"
   }
 }

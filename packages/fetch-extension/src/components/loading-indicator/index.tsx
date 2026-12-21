@@ -34,22 +34,14 @@ export const LoadingIndicatorProvider: FunctionComponent<PropsWithChildren> = ({
     <LoadingIndicatorContext.Provider
       value={{
         setIsLoading: (type: string, isLoading: boolean) => {
-          const loading = loadingList.find((loading) => loading.type === type);
-
-          if (loading) {
-            if (loading.isLoading === isLoading) {
-              return;
-            }
-            loading.isLoading = isLoading;
-            setLoadingList(loadingList.concat());
-          } else {
-            setLoadingList(
-              loadingList.concat({
-                type,
-                isLoading,
-              })
+          setLoadingList((current) => {
+            const previous = current.find((loading) => loading.type === type);
+            if (!previous) return current.concat({ type, isLoading });
+            if (previous.isLoading === isLoading) return current;
+            return current.map((loading) =>
+              loading === previous ? { type, isLoading } : loading
             );
-          }
+          });
         },
         isLoading: (type: string) => {
           const loading = loadingList.find((loading) => loading.type === type);

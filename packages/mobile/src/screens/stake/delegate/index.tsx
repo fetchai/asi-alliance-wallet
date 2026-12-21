@@ -9,7 +9,14 @@ import {
   useNavigation,
   useRoute,
 } from "@react-navigation/native";
-import { FlatList, Text, View, ViewStyle } from "react-native";
+import {
+  TextStyle,
+  StyleSheet,
+  FlatList,
+  Text,
+  View,
+  ViewStyle,
+} from "react-native";
 import { useStore } from "stores/index";
 import { useDelegateTxConfig } from "@keplr-wallet/hooks";
 import { Button } from "components/button";
@@ -169,9 +176,11 @@ export const DelegateScreen: FunctionComponent = observer(() => {
   );
   const APR = ARR.mul(new Dec(1 - validatorCom));
 
+  const stakeCurrency = chainStore.current.stakeCurrency;
   const votingPower =
     validator &&
-    new CoinPretty(chainStore.current.stakeCurrency, new Dec(validator?.tokens))
+    stakeCurrency &&
+    new CoinPretty(stakeCurrency, new Dec(validator.tokens))
       .maxDecimals(0)
       .toString();
 
@@ -407,9 +416,9 @@ export const DelegateScreen: FunctionComponent = observer(() => {
         }
       >
         <View
-          style={
-            [style.flatten(["margin-top-4", "margin-right-10"])] as ViewStyle
-          }
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["margin-top-4", "margin-right-10"]),
+          ])}
         >
           <CircleExclamationIcon color="#151a1a" />
         </View>
@@ -434,29 +443,25 @@ export const DelegateScreen: FunctionComponent = observer(() => {
           Transaction fee:
         </Text>
         <View
-          style={
-            [
-              style.flatten([
-                "flex-row",
-                "items-center",
-                "flex-1",
-                "justify-end",
-              ]),
-            ] as ViewStyle
-          }
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten([
+              "flex-row",
+              "items-center",
+              "flex-1",
+              "justify-end",
+            ]),
+          ])}
         >
           <Text
             numberOfLines={1}
-            style={
-              [
-                style.flatten([
-                  "body3",
-                  "color-dark",
-                  "margin-x-6",
-                  "flex-shrink-1",
-                ]),
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten([
+                "body3",
+                "color-dark",
+                "margin-x-6",
+                "flex-shrink-1",
+              ]),
+            ])}
           >
             {feePrice
               ? formatFeeAmount(feePrice.hideIBCMetadata(true), isEvm)

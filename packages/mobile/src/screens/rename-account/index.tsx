@@ -11,7 +11,7 @@ import {
   ParamListBase,
   useNavigation,
 } from "@react-navigation/native";
-import { validateWalletName } from "utils/format/format";
+import { getKeyRingNameByChain, validateWalletName } from "utils/format/format";
 import { observer } from "mobx-react-lite";
 
 export const RenameWalletScreen: FunctionComponent = observer(() => {
@@ -36,13 +36,7 @@ export const RenameWalletScreen: FunctionComponent = observer(() => {
 
     setIsLoading(true);
     try {
-      const meta =
-        (selectedKeyInfo.insensitive?.["keyRingMeta"] as Record<string, any>) ??
-        {};
-      const existingNameByChain = meta["nameByChain"]
-        ? JSON.parse(meta["nameByChain"])
-        : {};
-
+      const existingNameByChain = getKeyRingNameByChain(selectedKeyInfo);
       const updatedNameByChain = {
         ...existingNameByChain,
         [chainId]: newName.trim(),

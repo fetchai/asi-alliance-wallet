@@ -60,7 +60,12 @@ export class AccountStore<
         this.accountBaseStore
       );
 
-      return mergeStores(
+      return mergeStores<
+        AccountSetBaseSuper,
+        [ChainGetter, string, ActivityStore, TokenGraphStore],
+        Injects,
+        AccountSetReturn
+      >(
         accountSetBase,
         [this.chainGetter, chainId, this.activityStore, this.tokenGraphStore],
         ...this.accountSetCreators

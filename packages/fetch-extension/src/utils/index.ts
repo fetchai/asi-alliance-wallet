@@ -276,3 +276,17 @@ export const setInteractionDataHref = (
     window.location.href = url;
   }
 };
+
+export { ensureCompatibleChainForUpcomingWallet } from "./ensure-compatible-chain-for-upcoming-wallet";
+export {
+  repairSelectedCardanoChain,
+  hasKnownUnsupportedCardanoWallet,
+} from "./cardano-chain-repair";
+export { reconcileFailedAccountSwitch } from "./approve-switch-rollback";
+
+/** Pre-keystore UI: word count that will yield Cardano-capable mnemonic after import (matches persisted `mnemonicLength` / `walletSupportsCardano`). */
+export function supportsCardanoFromMnemonicWordCount(
+  wordCount: number
+): boolean {
+  return wordCount === 24;
+}

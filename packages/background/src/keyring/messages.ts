@@ -3,6 +3,7 @@ import { Message } from "@keplr-wallet/router";
 const bip39 = require("bip39");
 import { ROUTE } from "./constants";
 import {
+  AccountSwitchCompletion,
   KeyRingStatus,
   BIP44HDPath,
   KeyInfo,
@@ -12,6 +13,7 @@ import {
 import { PlainObject } from "../vault";
 import * as Legacy from "./legacy";
 import { MultiAccounts } from "../keyring-keystone";
+import type { NetworkAuthoritySnapshot } from "../chains/authority";
 
 export class GetIsLockedMsg extends Message<boolean> {
   public static type() {
@@ -54,7 +56,7 @@ export class GetKeyRingStatusMsg extends Message<{
   }
 
   override approveExternal(): boolean {
-    return true;
+    return false;
   }
 
   validateBasic(): void {
@@ -330,6 +332,40 @@ export class NewPrivateKeyKeyMsg extends Message<{
 
   type(): string {
     return NewPrivateKeyKeyMsg.type();
+  }
+}
+
+export class InitializeEthereumLedgerKeyMsg extends Message<void> {
+  static type() {
+    return "initialize-ethereum-ledger-key";
+  }
+
+  constructor(
+    public readonly vaultId: string,
+    public readonly selection: NetworkAuthoritySnapshot
+  ) {
+    super();
+  }
+
+  validateBasic(): void {
+    if (
+      typeof this.vaultId !== "string" ||
+      !this.vaultId ||
+      typeof this.selection?.chainId !== "string" ||
+      !this.selection.chainId ||
+      !Number.isSafeInteger(this.selection.revision) ||
+      this.selection.revision < 0
+    ) {
+      throw new Error("Invalid Ethereum Ledger wallet or network selection");
+    }
+  }
+
+  route(): string {
+    return ROUTE;
+  }
+
+  type(): string {
+    return InitializeEthereumLedgerKeyMsg.type();
   }
 }
 
@@ -824,5 +860,85 @@ export class SearchKeyRingsMsg extends Message<KeyInfo[]> {
 
   type(): string {
     return SearchKeyRingsMsg.type();
+  }
+}
+
+/** Internal decision for one immutable server-owned switch operation. */
+export class DecideAccountSwitchMsg extends Message<AccountSwitchCompletion> {
+  static type(): string {
+    return "decide-account-switch";
+  }
+  constructor(
+    public readonly interactionId: string,
+    public readonly operationId: string,
+    public readonly approve: boolean
+  ) {
+    super();
+  }
+  validateBasic(): void {
+    if (
+      !this.interactionId ||
+      !this.operationId ||
+      typeof this.approve !== "boolean"
+    )
+      throw new Error("Invalid account switch decision");
+  }
+  route(): string {
+    return ROUTE;
+  }
+  type(): string {
+    return DecideAccountSwitchMsg.type();
+  }
+}
+
+/** Advisory liveness for stale foreground displays; decisions still revalidate. */
+export class GetAccountSwitchStateMsg extends Message<{ active: boolean }> {
+  static type(): string {
+    return "get-account-switch-state";
+  }
+  constructor(
+    public readonly interactionId: string,
+    public readonly operationId: string
+  ) {
+    super();
+  }
+  validateBasic(): void {
+    if (!this.interactionId || !this.operationId)
+      throw new Error("Invalid account switch identity");
+  }
+  route(): string {
+    return ROUTE;
+  }
+  type(): string {
+    return GetAccountSwitchStateMsg.type();
+  }
+}
+
+/** Request background repair of a captured selected wallet/network projection. */
+export class EnsureCompatibleAccountNetworkMsg extends Message<void> {
+  static type(): string {
+    return "ensure-compatible-account-network";
+  }
+  constructor(
+    public readonly vaultId: string,
+    public readonly chainId: string,
+    public readonly networkRevision: number
+  ) {
+    super();
+  }
+  validateBasic(): void {
+    if (
+      !this.vaultId ||
+      !this.chainId ||
+      !Number.isSafeInteger(this.networkRevision) ||
+      this.networkRevision < 1
+    )
+      throw new Error("Invalid compatible-network context");
+  }
+  route(): string {
+    return ROUTE;
+  }
+  type(): string {
+    return EnsureCompatibleAccountNetworkMsg.type();
   }
 }

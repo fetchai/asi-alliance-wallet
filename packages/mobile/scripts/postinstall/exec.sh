@@ -17,12 +17,12 @@ cp ${DIR}/restart-fix/JSCRuntime.cpp ${DIR}/../../node_modules/react-native/Reac
 
 #cp ${DIR}/wc/index.js ${DIR}/../../node_modules/@walletconnect/react-native-compat/index.js
 
-. ${DIR}/android/fix-android-legacy-dependency.sh
-. ${DIR}/android/fix-android-splash-screen-flash.sh
-. ${DIR}/android/fix-android-expo-modules-core-permissions.sh
-. ${DIR}/android/fix-android-reanimated-ndk27-warnings.sh
-. ${DIR}/android/fix-android-scrypt-16kb.sh
-. ${DIR}/android/fix-android-async-storage-getviewmanagers.sh
+( . "${DIR}/android/fix-android-legacy-dependency.sh" ) || exit 1
+( . "${DIR}/android/fix-android-splash-screen-flash.sh" ) || exit 1
+( . "${DIR}/android/fix-android-expo-modules-core-permissions.sh" ) || exit 1
+( . "${DIR}/android/fix-android-reanimated-ndk27-warnings.sh" ) || exit 1
+( . "${DIR}/android/fix-android-scrypt-16kb.sh" ) || exit 1
+( . "${DIR}/android/fix-android-async-storage-getviewmanagers.sh" ) || exit 1
 
 . ${DIR}/ios/fix-ios-blur-view.sh
 . ${DIR}/ios/fix-ios-legacy-pods.sh

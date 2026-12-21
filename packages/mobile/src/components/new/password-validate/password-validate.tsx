@@ -1,5 +1,5 @@
 import React, { FunctionComponent, ReactElement } from "react";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { IconButton } from "../button/icon";
 import { useStyle } from "styles/index";
 
@@ -13,38 +13,28 @@ export const PasswordValidateView: FunctionComponent<{
   const style = useStyle();
   return (
     <View
-      style={
-        [
-          style.flatten(["flex-row", "items-center", "margin-y-2"]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      style={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["flex-row", "items-center", "margin-y-2"]),
+        containerStyle,
+      ])}
     >
       <IconButton
         icon={icon}
         backgroundBlur={false}
-        iconStyle={
-          [
-            style.flatten(
-              ["padding-6", "border-color-gray-300"],
-              [icon == undefined && "border-width-1"]
-            ),
-            iconStyle,
-          ] as ViewStyle
-        }
+        iconStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(
+            ["padding-6", "border-color-gray-300"],
+            [icon == undefined && "border-width-1"]
+          ),
+          iconStyle,
+        ])}
       />
 
       <Text
-        style={
-          [
-            style.flatten([
-              "color-gray-300",
-              "margin-left-10",
-              "text-caption1",
-            ]),
-            textStyle,
-          ] as ViewStyle
-        }
+        style={StyleSheet.flatten<TextStyle>([
+          style.flatten(["color-gray-300", "margin-left-10", "text-caption1"]),
+          textStyle,
+        ])}
       >
         {text}
       </Text>

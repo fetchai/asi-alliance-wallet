@@ -1,7 +1,9 @@
 import React, { FunctionComponent, useEffect } from "react";
 import { Animated } from "react-native";
 
-export const SlideDownAnimation: FunctionComponent = (props) => {
+export const SlideDownAnimation: FunctionComponent<React.PropsWithChildren> = (
+  props
+) => {
   const animated = new Animated.Value(-20);
   const duration = 500;
 

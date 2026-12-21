@@ -292,6 +292,9 @@ export class InjectedKeplr implements IKeplr, KeplrCoreTypes {
 
           if (method === "ethereum") {
             const ethereumProviderMethod = message.ethereumProviderMethod;
+            if (typeof ethereumProviderMethod !== "string") {
+              throw new Error("Invalid Ethereum provider method");
+            }
 
             if (ethereumProviderMethod?.startsWith("protected")) {
               throw new Error("Rejected");
@@ -322,7 +325,7 @@ export class InjectedKeplr implements IKeplr, KeplrCoreTypes {
               typeof keplr.ethereum[ethereumProviderMethod] !== "function"
             ) {
               throw new Error(
-                `${message.ethereumProviderMethod} is not function or invalid Ethereum provider method`
+                `${ethereumProviderMethod} is not function or invalid Ethereum provider method`
               );
             }
 
@@ -416,6 +419,9 @@ export class InjectedKeplr implements IKeplr, KeplrCoreTypes {
 
           if (method === "bitcoin") {
             const bitcoinProviderMethod = message.bitcoinProviderMethod;
+            if (typeof bitcoinProviderMethod !== "string") {
+              throw new Error("Invalid Bitcoin provider method");
+            }
 
             if (bitcoinProviderMethod?.startsWith?.("protected")) {
               throw new Error("Rejected");
@@ -426,7 +432,7 @@ export class InjectedKeplr implements IKeplr, KeplrCoreTypes {
               typeof keplr.bitcoin?.[bitcoinProviderMethod] !== "function"
             ) {
               throw new Error(
-                `${message.bitcoinProviderMethod} is not function or invalid Bitcoin provider method`
+                `${bitcoinProviderMethod} is not function or invalid Bitcoin provider method`
               );
             }
 

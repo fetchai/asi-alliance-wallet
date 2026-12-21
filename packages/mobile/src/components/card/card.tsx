@@ -2,9 +2,11 @@ import React, { FunctionComponent } from "react";
 import { StyleSheet, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 
-export const Card: FunctionComponent<{
-  style?: ViewStyle;
-}> = ({ style: propStyle, children }) => {
+export const Card: FunctionComponent<
+  React.PropsWithChildren<{
+    style?: ViewStyle;
+  }>
+> = ({ style: propStyle, children }) => {
   const style = useStyle();
 
   return (

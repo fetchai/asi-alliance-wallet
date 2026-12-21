@@ -12,6 +12,7 @@ import { WalletStatus } from "@keplr-wallet/stores";
 import { FormattedMessage } from "react-intl";
 import { DepositModal } from "./qr-code";
 import { useBuy } from "@hooks/use-buy";
+import { getNativeBridgeModeByChainId } from "../../utils/native-bridge-mode";
 import Modal from "react-modal";
 import { BuyModalContent } from "./asset";
 
@@ -50,6 +51,7 @@ export const DepositView: FunctionComponent = observer(() => {
   const [isBuyModalOpen, setIsBuyModalOpen] = useState(false);
 
   const current = chainStore.current;
+  const bridgeMode = getNativeBridgeModeByChainId(current.chainId);
   const isEvm =
     Boolean(
       current.features?.includes("eth-key-sign") &&
@@ -107,7 +109,7 @@ export const DepositView: FunctionComponent = observer(() => {
         </Button>
       </div>
 
-      {["fetchhub-4", "eip155:1"].includes(chainStore.current.chainId) && (
+      {bridgeMode !== "none" && (
         <div>
           <hr className={styleDeposit["hr"]} />
           <div className={styleDeposit["containerInner"]}>
@@ -130,7 +132,7 @@ export const DepositView: FunctionComponent = observer(() => {
                   styleDeposit["paragraphSub"]
                 )}
               >
-                {chainStore.current.chainId === "fetchhub-4"
+                {bridgeMode === "fetchhub"
                   ? "Bridge Native FET to ERC20 FET on ethereum"
                   : "Bridge ERC20 FET to Native FET on Fetch Network"}
               </p>

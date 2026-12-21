@@ -99,6 +99,8 @@ export class ObservableQueryCosmosBalances extends ObservableQueryTendermint<Bal
   }
 
   protected override canFetch(): boolean {
+    if (this.chainGetter.getChain(this.chainId).features?.includes("cardano"))
+      return false;
     /* If bech32 address is empty, it will always fail, so don't need to fetch it.
     also avoid fetching the endpoint for evm networks*/
     const chainInfo = this.chainGetter.getChain(this.chainId);

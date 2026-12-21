@@ -1,6 +1,6 @@
 import React, { FunctionComponent } from "react";
 import { CardModal } from "modals/card";
-import { Text, View, ViewStyle } from "react-native";
+import { TextStyle, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { useStyle } from "styles/index";
 import { IconButton } from "components/new/button/icon";
 import { RectButton } from "components/rect-button";
@@ -36,12 +36,10 @@ export const QuickTabOptionModel: FunctionComponent<{
       <BlurBackground
         borderRadius={12}
         blurIntensity={0}
-        containerStyle={
-          [
-            style.flatten(["margin-bottom-4"]),
-            { backgroundColor: "#f6f6f6" },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["margin-bottom-4"]),
+          { backgroundColor: "#f6f6f6" },
+        ])}
       >
         <RectButton
           onPress={() => {
@@ -78,11 +76,9 @@ export const QuickTabOptionModel: FunctionComponent<{
             iconStyle={style.flatten(["padding-0"]) as ViewStyle}
           />
           <Text
-            style={
-              [
-                style.flatten(["body2", "margin-left-18", "color-dark"]),
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten(["body2", "margin-left-18", "color-dark"]),
+            ])}
           >
             Send
           </Text>
@@ -91,12 +87,10 @@ export const QuickTabOptionModel: FunctionComponent<{
       <BlurBackground
         borderRadius={12}
         blurIntensity={0}
-        containerStyle={
-          [
-            style.flatten(["margin-bottom-4"]),
-            { backgroundColor: "#f6f6f6" },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["margin-bottom-4"]),
+          { backgroundColor: "#f6f6f6" },
+        ])}
       >
         <RectButton
           onPress={() => {
@@ -124,11 +118,9 @@ export const QuickTabOptionModel: FunctionComponent<{
             iconStyle={style.flatten(["padding-0"]) as ViewStyle}
           />
           <Text
-            style={
-              [
-                style.flatten(["body2", "margin-left-18", "color-dark"]),
-              ] as ViewStyle
-            }
+            style={StyleSheet.flatten<TextStyle>([
+              style.flatten(["body2", "margin-left-18", "color-dark"]),
+            ])}
           >
             Receive
           </Text>
@@ -137,12 +129,10 @@ export const QuickTabOptionModel: FunctionComponent<{
       <BlurBackground
         borderRadius={12}
         blurIntensity={0}
-        containerStyle={
-          [
-            style.flatten(["margin-bottom-4"]),
-            { backgroundColor: "#f6f6f6" },
-          ] as ViewStyle
-        }
+        containerStyle={StyleSheet.flatten<ViewStyle>([
+          style.flatten(["margin-bottom-4"]),
+          { backgroundColor: "#f6f6f6" },
+        ])}
       >
         <RectButton
           onPress={() => {
@@ -172,12 +162,10 @@ export const QuickTabOptionModel: FunctionComponent<{
               iconStyle={style.flatten(["padding-0"]) as ViewStyle}
             />
             <Text
-              style={
-                [
-                  style.flatten(["body2", "margin-left-18"]),
-                  { color: "#a1a3a3" },
-                ] as ViewStyle
-              }
+              style={StyleSheet.flatten<TextStyle>([
+                style.flatten(["body2", "margin-left-18"]),
+                { color: "#a1a3a3" },
+              ])}
             >
               Bridge
             </Text>
@@ -186,15 +174,13 @@ export const QuickTabOptionModel: FunctionComponent<{
             text="COMING SOON"
             size="small"
             rippleColor={"rgba(255,255,255,0)"}
-            containerStyle={
-              [
-                style.flatten([
-                  "border-radius-4",
-                  "height-24",
-                  "background-color-dark",
-                ]),
-              ] as ViewStyle
-            }
+            containerStyle={StyleSheet.flatten<ViewStyle>([
+              style.flatten([
+                "border-radius-4",
+                "height-24",
+                "background-color-dark",
+              ]),
+            ])}
             textStyle={style.flatten([
               "text-caption2",
               "color-white",

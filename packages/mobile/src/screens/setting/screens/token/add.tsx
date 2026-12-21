@@ -75,8 +75,9 @@ export const SettingAddTokenScreen: FunctionComponent = observer(() => {
         loading={!queryTokenInfo.tokenInfo && loading}
         onPress={async () => {
           setIsLoading(true);
-          if (queryTokenInfo.tokenInfo) {
-            await tokensStore.addToken(chainStore.current.chainId, {
+          try {
+            if (!queryTokenInfo.tokenInfo) return;
+            await tokensStore.addToken(recipientConfig.chainId, {
               type: "cw20",
               contractAddress: recipientConfig.recipient,
               coinMinimalDenom: queryTokenInfo.tokenInfo.name,
@@ -90,8 +91,9 @@ export const SettingAddTokenScreen: FunctionComponent = observer(() => {
             if (smartNavigation.canGoBack()) {
               smartNavigation.goBack();
             }
+          } finally {
+            setIsLoading(false);
           }
-          setIsLoading(false);
         }}
       />
       <View style={style.flatten(["height-page-pad"]) as ViewStyle} />

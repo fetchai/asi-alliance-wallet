@@ -104,6 +104,12 @@ export class PermissionInteractiveService {
     msgType?: string,
     options?: Omit<PermissionOptions, "permissionTypeForMessage">
   ): Promise<void> {
+    // Trusted internal readiness for an empty keyring is a no-op: no unlock,
+    // no registration, no permission interaction.
+    if (env.isInternalMsg && this.keyRingService.keyRingStatus === "empty") {
+      return;
+    }
+
     await this.ensureKeyRingNotEmpty(env);
 
     await this.keyRingService.ensureUnlockInteractive(env);
@@ -239,6 +245,15 @@ export class PermissionInteractiveService {
     env: Env,
     origin: string
   ): Promise<void> {
+    // Trusted internal readiness for an empty keyring is a no-op; external
+    // empty keeps the explicit register-and-reject policy by enforcing
+    // ensureKeyRingNotEmpty before unlock.
+    if (env.isInternalMsg && this.keyRingService.keyRingStatus === "empty") {
+      return;
+    }
+
+    await this.ensureKeyRingNotEmpty(env);
+
     await this.keyRingService.ensureUnlockInteractive(env);
 
     return await this.permissionService.checkOrGrantGlobalPermission(

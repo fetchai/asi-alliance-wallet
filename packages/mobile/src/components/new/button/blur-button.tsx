@@ -1,11 +1,11 @@
 import React, { FunctionComponent, ReactElement } from "react";
-import { Text, ViewStyle, View } from "react-native";
+import { StyleSheet, Text, TextStyle, ViewStyle, View } from "react-native";
 import { useStyle } from "styles/index";
 import { BlurBackground } from "components/new/blur-background/blur-background";
 
 export const BlurButton: FunctionComponent<{
   containerStyle?: ViewStyle;
-  textStyle?: ViewStyle;
+  textStyle?: TextStyle;
   leftIconStyle?: ViewStyle;
   rightIconStyle?: ViewStyle;
   backgroundBlur?: boolean;
@@ -40,18 +40,17 @@ export const BlurButton: FunctionComponent<{
       blurIntensity={!disable ? blurIntensity : blurIntensity}
       blurType={blurType}
       onPress={disable ? undefined : onPress}
-      containerStyle={
-        [
-          style.flatten(["flex-row", "items-center"]),
-          containerStyle,
-        ] as ViewStyle
-      }
+      containerStyle={StyleSheet.flatten<ViewStyle>([
+        style.flatten(["flex-row", "items-center"]),
+        containerStyle,
+      ])}
     >
       {leftIcon ? (
         <View
-          style={
-            [style.flatten(["margin-right-6"]), leftIconStyle] as ViewStyle
-          }
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["margin-right-6"]),
+            leftIconStyle,
+          ])}
         >
           {leftIcon}
         </View>
@@ -69,9 +68,10 @@ export const BlurButton: FunctionComponent<{
       </Text>
       {rightIcon ? (
         <View
-          style={
-            [style.flatten(["margin-left-6"]), rightIconStyle] as ViewStyle
-          }
+          style={StyleSheet.flatten<ViewStyle>([
+            style.flatten(["margin-left-6"]),
+            rightIconStyle,
+          ])}
         >
           {rightIcon}
         </View>
